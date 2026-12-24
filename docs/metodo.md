@@ -222,3 +222,19 @@ Decisões de detalhe, também tomadas antes de rodar `make ajuste`:
 - `analisar.py` para se a recompilação idêntica não tiver nota máxima em toda técnica ou se, com os
   nomes dos programas embaralhados, o primeiro lugar passar de 1/12 mais 0,02.
 - `medir.py teste` recusa rodar se `limiares.toml` não for o da etiqueta `limiares-congelados`.
+
+## Ajuste e teste (24/12/2026)
+
+`make ajuste` escolheu n = 4 em `bytes`, n = 5 nas duas `instrucoes` e 2 rodadas em `cfg`. Os valores
+estão em `experimento/limiares.toml`, na etiqueta `limiares-congelados`, e substituem os provisórios da
+seção Separação. As notas do ajuste estão em `experimento/resultados/ajuste.csv`. Os resultados estão em
+[resultados.md](resultados.md).
+
+Nenhum erro foi achado depois do teste, e nenhuma nota mudou. O que foi acrescentado **depois de ver os
+resultados**, e por isso é exploratório:
+
+- A referência que escolhe o programa só pelo tamanho do `.text` (`so_tamanho.csv`). O primeiro lugar saiu
+  alto em quase todas as técnicas, e faltava saber quanto disso vinha do tamanho.
+- A conferência dos 736 hashes do ppdeep e das 540.960 comparações entre eles com o ssdeep 2.14.1, porque
+  o `ssdeep` reconheceu 5 de 192. Não houve diferença. Ela não faz parte de `make experimento`.
+- As medianas de `sem-r12` pelo critério original de H3.
