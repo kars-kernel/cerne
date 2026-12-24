@@ -1,0 +1,93 @@
+
+grafos.o:     file format elf64-x86-64
+
+
+Disassembly of section .text:
+
+0000000000000000 <sequencia>:
+   0:	55                   	push   rbp
+   1:	53                   	push   rbx
+   2:	48 83 ec 08          	sub    rsp,0x8
+   6:	89 f5                	mov    ebp,esi
+   8:	e8 00 00 00 00       	call   d <sequencia+0xd>
+   d:	89 c3                	mov    ebx,eax
+   f:	89 ef                	mov    edi,ebp
+  11:	e8 00 00 00 00       	call   16 <sequencia+0x16>
+  16:	01 d8                	add    eax,ebx
+  18:	48 83 c4 08          	add    rsp,0x8
+  1c:	5b                   	pop    rbx
+  1d:	5d                   	pop    rbp
+  1e:	c3                   	ret
+
+000000000000001f <se>:
+  1f:	83 ff 0a             	cmp    edi,0xa
+  22:	7f 04                	jg     28 <se+0x9>
+  24:	8d 47 01             	lea    eax,[rdi+0x1]
+  27:	c3                   	ret
+  28:	48 83 ec 08          	sub    rsp,0x8
+  2c:	e8 00 00 00 00       	call   31 <se+0x12>
+  31:	8d 40 01             	lea    eax,[rax+0x1]
+  34:	48 83 c4 08          	add    rsp,0x8
+  38:	c3                   	ret
+
+0000000000000039 <laco>:
+  39:	85 f6                	test   esi,esi
+  3b:	7e 21                	jle    5e <laco+0x25>
+  3d:	48 89 f8             	mov    rax,rdi
+  40:	48 63 f6             	movsxd rsi,esi
+  43:	48 8d 0c b7          	lea    rcx,[rdi+rsi*4]
+  47:	ba 00 00 00 00       	mov    edx,0x0
+  4c:	0f 1f 40 00          	nop    DWORD PTR [rax+0x0]
+  50:	03 10                	add    edx,DWORD PTR [rax]
+  52:	48 83 c0 04          	add    rax,0x4
+  56:	48 39 c8             	cmp    rax,rcx
+  59:	75 f5                	jne    50 <laco+0x17>
+  5b:	89 d0                	mov    eax,edx
+  5d:	c3                   	ret
+  5e:	ba 00 00 00 00       	mov    edx,0x0
+  63:	eb f6                	jmp    5b <laco+0x22>
+
+0000000000000065 <escolha>:
+  65:	83 ff 04             	cmp    edi,0x4
+  68:	77 61                	ja     cb <escolha+0x66>
+  6a:	48 83 ec 08          	sub    rsp,0x8
+  6e:	89 ff                	mov    edi,edi
+  70:	48 8d 15 00 00 00 00 	lea    rdx,[rip+0x0]        # 77 <escolha+0x12>
+  77:	48 63 04 ba          	movsxd rax,DWORD PTR [rdx+rdi*4]
+  7b:	48 01 d0             	add    rax,rdx
+  7e:	ff e0                	jmp    rax
+  80:	bf 07 00 00 00       	mov    edi,0x7
+  85:	e8 00 00 00 00       	call   8a <escolha+0x25>
+  8a:	48 83 c4 08          	add    rsp,0x8
+  8e:	c3                   	ret
+  8f:	bf 01 00 00 00       	mov    edi,0x1
+  94:	e8 00 00 00 00       	call   99 <escolha+0x34>
+  99:	83 c0 01             	add    eax,0x1
+  9c:	eb ec                	jmp    8a <escolha+0x25>
+  9e:	bf 02 00 00 00       	mov    edi,0x2
+  a3:	e8 00 00 00 00       	call   a8 <escolha+0x43>
+  a8:	8d 04 40             	lea    eax,[rax+rax*2]
+  ab:	eb dd                	jmp    8a <escolha+0x25>
+  ad:	bf 03 00 00 00       	mov    edi,0x3
+  b2:	e8 00 00 00 00       	call   b7 <escolha+0x52>
+  b7:	83 e8 09             	sub    eax,0x9
+  ba:	eb ce                	jmp    8a <escolha+0x25>
+  bc:	bf 04 00 00 00       	mov    edi,0x4
+  c1:	e8 00 00 00 00       	call   c6 <escolha+0x61>
+  c6:	83 f0 05             	xor    eax,0x5
+  c9:	eb bf                	jmp    8a <escolha+0x25>
+  cb:	b8 00 00 00 00       	mov    eax,0x0
+  d0:	c3                   	ret
+
+00000000000000d1 <fatorial>:
+  d1:	b8 01 00 00 00       	mov    eax,0x1
+  d6:	83 ff 01             	cmp    edi,0x1
+  d9:	7f 01                	jg     dc <fatorial+0xb>
+  db:	c3                   	ret
+  dc:	53                   	push   rbx
+  dd:	89 fb                	mov    ebx,edi
+  df:	8d 7f ff             	lea    edi,[rdi-0x1]
+  e2:	e8 ea ff ff ff       	call   d1 <fatorial>
+  e7:	0f af c3             	imul   eax,ebx
+  ea:	5b                   	pop    rbx
+  eb:	c3                   	ret

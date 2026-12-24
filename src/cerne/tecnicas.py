@@ -9,6 +9,7 @@ from typing import Any
 import ppdeep
 
 from cerne import ssdeep
+from cerne.cfg import construir_grafo, rotulos
 from cerne.elf import Binario
 from cerne.instrucoes import ngramas
 
@@ -75,6 +76,16 @@ def ngramas_de_instrucoes(n: int, *, com_nop: bool) -> Tecnica:
     return Tecnica(lambda binario: ngramas(binario, n, com_nop=com_nop) or None, jaccard_ponderado)
 
 
+def rotulos_de_cfg(rodadas: int) -> Tecnica:
+    def extrair(binario: Binario) -> Counter[str] | None:
+        contagem: Counter[str] = Counter()
+        for funcao in binario.funcoes:
+            contagem.update(rotulos(construir_grafo(binario, funcao), rodadas))
+        return contagem or None
+
+    return Tecnica(extrair, jaccard_ponderado)
+
+
 TECNICAS = {
     "sha256": Tecnica(_sha256, lambda a, b: float(a == b)),
     "ssdeep": Tecnica(_ssdeep, lambda a, b: ssdeep.comparar(a, b) / 100),
@@ -83,6 +94,7 @@ TECNICAS = {
     # Descartar NOP deixa a técnica imune à mutação de NOP por construção; por isso esta
     # variante é medida à parte, e não no lugar da anterior.
     "instrucoes-sem-nop": ngramas_de_instrucoes(4, com_nop=False),
+    "cfg": rotulos_de_cfg(2),
 }
 if tlsh is not None:
     TECNICAS["tlsh"] = Tecnica(_tlsh, _nota_tlsh)

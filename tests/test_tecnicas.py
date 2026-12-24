@@ -4,7 +4,7 @@ from itertools import combinations_with_replacement
 
 import pytest
 
-from cerne.elf import Binario, carregar
+from cerne.elf import Binario, Funcao, carregar
 from cerne.tecnicas import TECNICAS, jaccard_ponderado, ngramas_de_bytes
 from conftest import compilar_em
 
@@ -87,3 +87,10 @@ def test_tecnicas_de_instrucao_nao_se_aplicam_sem_funcoes() -> None:
 def test_jaccard_ponderado_conta_repeticoes() -> None:
     # Mínimos sobre máximos: (1 + 0) / (3 + 1).
     assert jaccard_ponderado(Counter(a=3), Counter(a=1, b=1)) == 0.25
+
+
+def test_cfg_e_a_soma_dos_rotulos_de_todas_as_funcoes() -> None:
+    # push; ret  em uma função  contra  a mesma função duas vezes.
+    uma = Binario(b"\x50\xc3", 0, (Funcao(0, 2),))
+    duas = Binario(b"\x50\xc3" * 2, 0, (Funcao(0, 2), Funcao(2, 2)))
+    assert TECNICAS["cfg"].nota(uma, duas) == 0.5
