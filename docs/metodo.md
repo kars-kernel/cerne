@@ -123,3 +123,83 @@ São palpites, não resultados. A coluna da direita diz o que as derruba.
 - São 23 programas em C, de um só tipo de arquivo. Os intervalos serão largos.
 - Não há predicado opaco, código lixo, virtualização nem empacotamento.
 - A desmontagem é linear. Dados no meio do código virariam instruções falsas.
+
+## Correções antes de medir (24/12/2026)
+
+Uma revisão do código e deste texto, feita **antes de qualquer nota no corpus**, levou às mudanças
+abaixo. As seções anteriores ficam como estavam; onde houver conflito, vale esta.
+
+### No código e no corpus
+
+- **Blocos só de NOP.** O preenchimento que o compilador põe entre um `jmp` e um laço alinhado virava
+  um bloco inalcançável com uma aresta falsa para o laço. Agora todo bloco só de NOP com sucessor é
+  removido, e quem chegava nele passa a chegar no bloco seguinte. Se a entrada da função for um bloco
+  desses, a função passa a começar no seguinte. A mudança depende da variante, e por isso a versão
+  anterior mediria alinhamento como se fosse forma:
+
+  | Variante | Blocos antes | Blocos depois | Removidos |
+  |---|---|---|---|
+  | `gcc-O0` | 136.504 | 134.164 | 1,7% |
+  | `gcc-O1` | 107.276 | 106.423 | 0,8% |
+  | `gcc-O2` | 124.874 | 110.414 | 11,6% |
+  | `gcc-O3` | 156.627 | 140.001 | 10,6% |
+  | `gcc-Os` | 94.217 | 94.217 | 0,0% |
+  | `clang-O0` | 162.218 | 162.218 | 0,0% |
+  | `clang-O1` | 136.900 | 132.237 | 3,4% |
+  | `clang-O2` | 132.476 | 128.857 | 2,7% |
+  | `clang-O3` | 141.510 | 137.347 | 2,9% |
+  | `clang-Os` | 106.047 | 106.047 | 0,0% |
+  | `gcc-O2-lld` | 124.876 | 110.414 | 11,6% |
+  | `gcc-O2-sem-ipa-ra` | 124.882 | 110.430 | 11,6% |
+  | `nops-4` | 124.863 | 110.430 | 11,6% |
+  | `alinhamento` | 124.923 | 110.414 | 11,6% |
+
+  A contagem de saltos indiretos em gcc -O2 não muda: 714, agora em 110.414 blocos.
+- **Base das variantes de NOP.** O `-fpatchable-function-entry` desliga também a alocação de
+  registradores entre funções (`-fipa-ra`), e em 16 dos 23 projetos o código mudava além dos NOPs. As
+  variantes `nops-*` agora têm como base `gcc-O2-sem-ipa-ra`, e `make verificar` confere que só os
+  NOPs diferem. São 32 variantes: 3 bases e 29 transformações, 736 binários e 153.073 funções.
+- **LTO.** Sai da família `inlining` e forma a família `ligacao`. Em 11 dos 23 projetos há um só
+  arquivo, e o LTO não tem o que juntar.
+- **ssdeep.** A nota 100 exige as duas assinaturas iguais; antes bastava a primeira. A conferência com
+  o ssdeep 2.14.1 passou de 45 para 65 pares.
+- **Efeito das variantes.** `make verificar` falha se `sem-r12` ainda usar r12 ou se duas sementes de
+  ordem derem o mesmo `.text`.
+
+### Regras de medida
+
+- **Reconhecer.** A técnica reconhece o programa se a nota for **maior** que o limiar. O limiar é a
+  maior nota negativa do ajuste, um por técnica e conjunto de parâmetros, em precisão completa. Par
+  sem nota (a técnica não se aplica) conta como não reconhecido e é relatado à parte.
+- **Parâmetros.** Vence o valor com a maior média, entre famílias, da fração de pares positivos não
+  nulos reconhecidos no ajuste, sem o controle. No empate, o menor valor. `instrucoes` e
+  `instrucoes-sem-nop` usam o mesmo n, escolhido pela versão com NOP.
+- **Primeiro lugar.** Só quando a nota do par positivo é estritamente maior que todas as negativas.
+  Empates são relatados.
+- **Base.** É sempre a da variante, também nos pares negativos: as de ordem usam `gcc-O2-lld` e as de
+  NOP, `gcc-O2-sem-ipa-ra`. Uma variante nula de Q continua valendo como negativo para P.
+- **Bootstrap.** Reamostra só os resultados por programa, com as candidatas e o limiar fixos. Não
+  inclui, portanto, a incerteza da escolha do limiar.
+- **Margem.** Não é comparada entre técnicas, porque as escalas são diferentes.
+
+### Hipóteses
+
+- **H1** deixa de ser hipótese e vira verificação do código: SHA-256 igual é o mesmo que `.text` igual.
+- **H2.** A parte de `instrucoes` e `cfg` vale por construção, já que as duas somam contagens por função
+  sem olhar a ordem. O mesmo ocorre com NOP para `cfg` e `instrucoes-sem-nop`. Esses resultados serão
+  apresentados como verificação, não como descoberta. A parte do ssdeep continua hipótese: está errada
+  se ele reconhecer 6 ou mais dos 12 programas em pelo menos 3 das 5 sementes.
+- **H3** passa a comparar programas reconhecidos em `sem-r12`, e não medianas de escalas diferentes. Está
+  errada se `bytes` reconhecer tantos programas quanto `instrucoes`, ou mais. A opção não só troca
+  registradores: com um a menos, o compilador também cria acessos à pilha.
+- **H4** fica só com a previsão, que -O0 contra -O2 derruba todas. A causa citada, o inlining, é
+  conjectura que este experimento não testa.
+- **H5** soma as variantes sem o controle, as de ordem e as de NOP, e compara `cfg` com `instrucoes` com
+  NOP.
+
+### Escopo e limites
+
+- **Experimento por função: cortado desta versão.** O comando `cerne funcoes` fica, sem afirmação de
+  desempenho.
+- As partes `.cold`, que o gcc separa do corpo da função, têm FDE próprio e contam como funções
+  separadas.
