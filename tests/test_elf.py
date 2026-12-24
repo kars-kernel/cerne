@@ -309,6 +309,12 @@ def test_cie_de_versao_3_tem_registrador_em_leb128(carregar_bytes: CarregarBytes
     assert funcoes_de(carregar_bytes, primeiro + fde(len(primeiro), CAMPOS)) == UMA
 
 
+def test_leb128_sem_sinal_nao_vira_negativo(carregar_bytes: CarregarBytes) -> None:
+    # 0x40 é o bit que indicaria número negativo na versão com sinal.
+    eh_frame = cie(0x01) + fde(len(cie()), b"\x80\x20\x40")
+    assert funcoes_de(carregar_bytes, eh_frame) == (Funcao(0x1000, 0x40),)
+
+
 def test_leb128_negativo(carregar_bytes: CarregarBytes) -> None:
     primeiro = cie(0x19)
     distancia = 0x1008 - (EH_FRAME + len(primeiro) + 8)
