@@ -111,7 +111,7 @@ def test_limiar_e_a_maior_nota_negativa() -> None:
 
 def test_media_da_o_mesmo_peso_a_cada_familia_sem_controle_nem_nulas() -> None:
     medidas = [
-        medida(1.0, familia="controle", nula=True),
+        medida(1.0, familia="controle"),
         medida(1.0, familia="x", nula=True),
         # x: 1 de 4, porque igual ao limiar não passa e sem nota não é reconhecido.
         *(medida(nota, familia="x") for nota in (0.6, 0.5, 0.1, None)),

@@ -86,6 +86,8 @@ def test_intervalo_reamostra_programas() -> None:
     assert analisar.intervalo([0] * 12) == (0, 0)
     # Binomial(12; 0,5): os quantis de 2,5% e 97,5% são 3 e 9.
     assert analisar.intervalo([1, 0] * 6) == (3, 9)
+    # Binomial(12; 0,25): P(0) = 3,2%, então o quantil de 2,5% é 0; o de 5% seria 1.
+    assert analisar.intervalo([1, 0, 0, 0] * 3) == (0, 6)
     assert analisar.intervalo([]) == (0, 0)
 
 
@@ -125,7 +127,7 @@ def cenario(
     for tecnica, quantos in zip(("cfg", "instrucoes"), soma, strict=True):
         medidas += acertando(quantos, tecnica=tecnica, familia="x", variante="outra")
     # Nada disto pode entrar na soma de H5.
-    for familia in analisar.FAMILIAS_FORA_DA_SOMA:
+    for familia in ("controle", "ordem", "preenchimento"):
         medidas += acertando(12, tecnica="cfg", familia=familia, variante=f"fora-{familia}")
     decisoes = analisar.decidir(analisar.resumir(medidas, LIMIARES))
     return {hipotese[:2]: caiu for hipotese, _, caiu in decisoes}
@@ -148,6 +150,15 @@ def test_hipoteses_caem_no_limite_registrado() -> None:
         "H4": True,
         "H5": True,
     }
+
+
+def test_soma_por_programa_ignora_mutacao_nula() -> None:
+    medidas = [
+        *grupo({"a": 0.9, "b": 0.9}, variante="v1", nulas=("b",)),
+        *grupo({"a": 0.9, "b": 0.0}, variante="v2"),
+    ]
+    celulas = analisar.resumir(medidas, LIMIARES)
+    assert analisar.somar_por_programa(celulas, "bytes", lambda p: p.reconhecido) == [2, 0]
 
 
 def test_linha_da_tabela() -> None:
