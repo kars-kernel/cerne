@@ -15,7 +15,7 @@ BLOCO_MINIMO = 3
 def comparar(a: str, b: str) -> int:
     """Nota de 0 a 100 entre dois hashes no formato `bloco:assinatura:assinatura`."""
     partes_a, partes_b = _assinaturas(a), _assinaturas(b)
-    if min(partes_a) == min(partes_b) and partes_a[min(partes_a)] == partes_b[min(partes_b)]:
+    if partes_a == partes_b:
         return 100
     # Só são comparáveis assinaturas feitas com o mesmo tamanho de bloco.
     comuns = partes_a.keys() & partes_b.keys()
