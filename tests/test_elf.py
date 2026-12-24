@@ -1,8 +1,10 @@
 import contextlib
 import io
 import os
+import resource
 import struct
 import subprocess
+import sys
 from collections.abc import Callable
 from pathlib import Path
 
@@ -12,7 +14,7 @@ from elftools.elf.sections import SymbolTableSection
 
 from cerne import elf
 from cerne.elf import Binario, ErroElf, Funcao, carregar
-from conftest import Compilar
+from conftest import Compilar, elf_forjado
 
 # Posições dos campos alterados nos testes, segundo elf(5).
 EI_CLASS, EI_DATA = 4, 5
@@ -219,6 +221,170 @@ def test_fde_que_aponta_para_si_mesmo_como_cie(
     struct.pack_into("<I", valido, primeiro_fde(valido) + 4, 4)
     with pytest.raises(ErroElf, match=r"\.eh_frame"):
         carregar_bytes(valido)
+
+
+def entrada(corpo: bytes) -> bytes:
+    return struct.pack("<I", len(corpo)) + corpo
+
+
+def cie(
+    codificacao: int = 0x04,
+    *,
+    sigla: bytes = b"zR",
+    dados: bytes | None = None,
+    alinhamentos: bytes = b"\x01\x78",
+    resto: bytes = b"",
+) -> bytes:
+    if dados is None:
+        dados = bytes([codificacao])
+    aumento = bytes([len(dados)]) + dados if sigla.startswith(b"z") else b""
+    return entrada(bytes(4) + b"\x01" + sigla + b"\0" + alinhamentos + b"\x10" + aumento + resto)
+
+
+def fde(posicao: int, campos: bytes, *, posicao_do_cie: int = 0) -> bytes:
+    """FDE que começa em `posicao` no .eh_frame."""
+    return entrada(struct.pack("<I", (posicao + 4 - posicao_do_cie) % 2**32) + campos)
+
+
+def funcoes_de(carregar_bytes: CarregarBytes, eh_frame: bytes) -> tuple[Funcao, ...]:
+    return carregar_bytes(elf_forjado(b"\x90" * 64, eh_frame)).funcoes
+
+
+EH_FRAME = 0x10000000
+UMA = (Funcao(0x1008, 5),)
+
+
+@pytest.mark.parametrize(
+    ("codificacao", "campos"),
+    [
+        (0x00, struct.pack("<QQ", 0x1008, 5)),
+        (0x01, b"\x88\x20\x05"),
+        (0x02, struct.pack("<HH", 0x1008, 5)),
+        (0x03, struct.pack("<II", 0x1008, 5)),
+        (0x04, struct.pack("<QQ", 0x1008, 5)),
+        (0x09, b"\x88\x20\x05"),
+        (0x0A, struct.pack("<hh", 0x1008, 5)),
+        (0x0B, struct.pack("<ii", 0x1008, 5)),
+        (0x0C, struct.pack("<qq", 0x1008, 5)),
+    ],
+)
+def test_ponteiro_absoluto(carregar_bytes: CarregarBytes, codificacao: int, campos: bytes) -> None:
+    primeiro = cie(codificacao)
+    assert funcoes_de(carregar_bytes, primeiro + fde(len(primeiro), campos)) == UMA
+
+
+@pytest.mark.parametrize(("codificacao", "formato"), [(0x14, "<Q"), (0x1B, "<i"), (0x1C, "<q")])
+def test_ponteiro_relativo_ao_proprio_campo(
+    carregar_bytes: CarregarBytes, codificacao: int, formato: str
+) -> None:
+    primeiro = cie(codificacao)
+    distancia = 0x1008 - (EH_FRAME + len(primeiro) + 8)
+    if formato == "<Q":
+        distancia %= 2**64  # O .text vem antes: a soma dá a volta em 64 bits.
+    campos = struct.pack(formato, distancia) + struct.pack(formato, 5)
+    assert funcoes_de(carregar_bytes, primeiro + fde(len(primeiro), campos)) == UMA
+
+
+@pytest.mark.parametrize(
+    "primeiro",
+    [
+        # C++: personalidade de 4 bytes e LSDA antes ou depois da codificação dos ponteiros.
+        cie(sigla=b"zPLR", dados=b"\x9b\x01\x02\x03\x04\x1b\x04"),
+        cie(sigla=b"zRPL", dados=b"\x04\x01\x81\x01\x1b"),
+        cie(sigla=b"zRS", dados=b"\x04"),
+        cie(sigla=b""),
+        cie(resto=b"\x0c\x07\x08" + bytes(5)),
+    ],
+)
+def test_cie_com_outros_campos(carregar_bytes: CarregarBytes, primeiro: bytes) -> None:
+    # Depois dos dois campos vêm o LSDA e as instruções de CFI, que não são interpretados.
+    campos = struct.pack("<QQ", 0x1008, 5) + b"\x04abcd\xff\xff"
+    assert funcoes_de(carregar_bytes, primeiro + fde(len(primeiro), campos)) == UMA
+
+
+def test_cada_fde_usa_o_seu_cie(carregar_bytes: CarregarBytes) -> None:
+    dois = cie(0x04) + cie(0x03)
+    um = fde(len(dois), struct.pack("<QQ", 0x1008, 5))
+    outro = fde(len(dois + um), struct.pack("<II", 0x1010, 6), posicao_do_cie=len(cie(0x04)))
+    assert funcoes_de(carregar_bytes, dois + um + outro + bytes(4)) == (*UMA, Funcao(0x1010, 6))
+
+
+CAMPOS = struct.pack("<QQ", 0x1008, 5)
+
+
+@pytest.mark.parametrize(
+    ("eh_frame", "mensagem"),
+    [
+        (cie() + fde(len(cie()), CAMPOS, posicao_do_cie=9), "CIE"),
+        (cie() + fde(len(cie()), CAMPOS, posicao_do_cie=len(cie())), "CIE"),
+        (fde(0, CAMPOS, posicao_do_cie=len(fde(0, CAMPOS))) + cie(), "CIE"),
+        (cie(alinhamentos=b"\x81" * 10 + b"\x01\x78"), "LEB128"),
+        (cie(0x01) + fde(len(cie()), b"\x88" * 10 + b"\x01\x05"), "LEB128"),
+        (cie(0x24), "codificação"),
+        (cie(0x84), "codificação"),
+        (cie(0xFF), "codificação"),
+        (cie(0x05) + fde(len(cie()), CAMPOS), "codificação"),
+        (cie(sigla=b"zPR", dados=b"\x50" + bytes(9)), "codificação"),
+        (cie(sigla=b"zX"), "aumento"),
+        (cie(sigla=b"eh"), "aumento"),
+        (b"\xff" * 4 + struct.pack("<Q", 20) + bytes(20), "64 bits"),
+        (cie() + fde(len(cie()), CAMPOS[:-1]), "fim"),
+        (cie() + b"\x10\0\0\0" + bytes(15), "fim"),
+        (cie() + b"\0\0", "fim"),
+        (entrada(b"\0\0"), "fim"),
+        (entrada(bytes(4) + b"\x01zR"), "fim"),
+        (entrada(bytes(4) + b"\x01zR\0\x81"), "fim"),
+    ],
+)
+def test_eh_frame_forjado(carregar_bytes: CarregarBytes, eh_frame: bytes, mensagem: str) -> None:
+    with pytest.raises(ErroElf, match=rf"\.eh_frame.*{mensagem}"):
+        funcoes_de(carregar_bytes, eh_frame)
+
+
+def carregar_com_limites(caminho: Path, *, megabytes: int, segundos: int) -> str:
+    """Carrega em outro processo, com teto de memória virtual e de tempo."""
+
+    def limitar() -> None:
+        resource.setrlimit(resource.RLIMIT_AS, (megabytes * 2**20,) * 2)
+
+    programa = """
+import sys
+from pathlib import Path
+from cerne.elf import ErroElf, carregar
+try:
+    print(len(carregar(Path(sys.argv[1])).funcoes))
+except ErroElf as erro:
+    print(erro)
+"""
+    return subprocess.run(
+        [sys.executable, "-c", programa, str(caminho)],
+        preexec_fn=limitar,
+        timeout=segundos,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+
+
+def test_cies_escondidos_dentro_de_outro_nao_multiplicam_a_memoria(tmp_path: Path) -> None:
+    # Cada FDE aponta para um CIE falso no meio do verdadeiro, e todos vão até o fim da seção.
+    falso = struct.pack("<II", 1_000_000, 0) + b"\x01zR\0\x01\x78\x10\x01\x04"
+    primeiro = cie(resto=falso * 2000 + bytes(1_000_000))
+    inicio_dos_falsos = len(cie())
+    eh_frame = bytearray(primeiro)
+    for i in range(2000):
+        posicao_do_cie = inicio_dos_falsos + i * len(falso)
+        eh_frame += fde(len(eh_frame), CAMPOS, posicao_do_cie=posicao_do_cie)
+    caminho = tmp_path / "bomba.so"
+    caminho.write_bytes(elf_forjado(b"\x90" * 64, bytes(eh_frame)))
+    assert "CIE" in carregar_com_limites(caminho, megabytes=300, segundos=10)
+
+
+def test_leb128_de_megabytes_nao_prende_a_cpu(tmp_path: Path) -> None:
+    caminho = tmp_path / "leb.so"
+    longo = cie(alinhamentos=b"\x81" * 2_000_000 + b"\x01\x78")
+    caminho.write_bytes(elf_forjado(b"\x90" * 64, longo))
+    assert "LEB128" in carregar_com_limites(caminho, megabytes=300, segundos=10)
 
 
 def test_truncado_em_qualquer_ponto_nunca_vaza_excecao(

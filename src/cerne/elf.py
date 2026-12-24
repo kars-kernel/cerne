@@ -10,12 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
-from elftools.dwarf.callframe import FDE, CallFrameInfo
-from elftools.dwarf.structs import DWARFStructs
 from elftools.elf.elffile import ELFFile
 
-# O arquivo analisado não é confiável. O .eh_frame tem o menor teto porque o pyelftools
-# cria um objeto Python por instrução de CFI, muitas vezes maior que o byte de origem.
+# O arquivo analisado não é confiável.
 TAMANHO_MAXIMO_ARQUIVO = 64 * 1024 * 1024
 TAMANHO_MAXIMO_TEXTO = 16 * 1024 * 1024
 TAMANHO_MAXIMO_EH_FRAME = 2 * 1024 * 1024
@@ -23,6 +20,23 @@ TAMANHO_MAXIMO_EH_FRAME = 2 * 1024 * 1024
 SHT_NOBITS = 8
 SHF_EXECINSTR = 0x4
 CABECALHO_DE_SECAO = struct.Struct("<IIQQQQIIQQ")
+
+# Codificação dos ponteiros do .eh_frame (LSB, "DWARF Extensions"): os quatro bits baixos dão
+# o formato, os outros a que o valor é relativo.
+FORMATOS_FIXOS = {
+    0x00: (8, False),
+    0x02: (2, False),
+    0x03: (4, False),
+    0x04: (8, False),
+    0x0A: (2, True),
+    0x0B: (4, True),
+    0x0C: (8, True),
+}
+FORMATO_ULEB128, FORMATO_SLEB128 = 0x01, 0x09
+ABSOLUTO, RELATIVO_AO_CAMPO, ALINHADO = 0x00, 0x10, 0x50
+# Dez grupos de sete bits já cobrem 64 bits. Sem o limite, um só número de 2 MB prenderia a
+# CPU por minutos.
+BYTES_MAXIMOS_DE_LEB128 = 10
 
 
 class ErroElf(Exception):
@@ -142,21 +156,113 @@ def _conteudo(dados: bytes, secao: _Secao, limite: int) -> bytes:
     return dados[secao.deslocamento : secao.deslocamento + secao.tamanho]
 
 
+class _Leitor:
+    """Lê os campos de uma entrada do .eh_frame, sem passar do fim dela."""
+
+    def __init__(self, dados: bytes, posicao: int, fim: int) -> None:
+        self.dados, self.posicao, self.fim = dados, posicao, fim
+
+    def trecho(self, quantos: int) -> bytes:
+        inicio, self.posicao = self.posicao, self.posicao + quantos
+        if self.posicao > self.fim:
+            raise ErroElf(".eh_frame malformado: campo passa do fim da entrada")
+        return self.dados[inicio : self.posicao]
+
+    def inteiro(self, tamanho: int, *, sinal: bool = False) -> int:
+        return int.from_bytes(self.trecho(tamanho), "little", signed=sinal)
+
+    def leb128(self, *, sinal: bool = False) -> int:
+        valor = 0
+        for i in range(BYTES_MAXIMOS_DE_LEB128):
+            byte = self.inteiro(1)
+            valor |= (byte & 0x7F) << 7 * i
+            if byte < 0x80:
+                return valor - (1 << 7 * (i + 1)) if sinal and byte & 0x40 else valor
+        raise ErroElf(".eh_frame malformado: LEB128 longo demais")
+
+    def texto(self) -> bytes:
+        fim = self.dados.find(b"\0", self.posicao, self.fim)
+        if fim == -1:
+            raise ErroElf(".eh_frame malformado: texto passa do fim da entrada")
+        return self.trecho(fim + 1 - self.posicao)[:-1]
+
+    def ponteiro(self, formato: int) -> int:
+        if formato in (FORMATO_ULEB128, FORMATO_SLEB128):
+            return self.leb128(sinal=formato == FORMATO_SLEB128)
+        if formato not in FORMATOS_FIXOS:
+            raise ErroElf(f".eh_frame com codificação de ponteiro desconhecida: {formato:#x}")
+        tamanho, sinal = FORMATOS_FIXOS[formato]
+        return self.inteiro(tamanho, sinal=sinal)
+
+
 def _intervalos_dos_fdes(eh_frame: bytes, endereco: int) -> list[tuple[int, int]]:
-    estruturas = DWARFStructs(little_endian=True, dwarf_format=32, address_size=8)
-    try:
-        entradas = CallFrameInfo(
-            io.BytesIO(eh_frame), len(eh_frame), endereco, estruturas, for_eh_frame=True
-        ).get_entries()
-        return [
-            (entrada["initial_location"], entrada["address_range"])
-            for entrada in entradas
-            if isinstance(entrada, FDE)
-        ]
-    # Com entrada malformada o pyelftools também lança AssertionError, KeyError e
-    # RecursionError, entre outras; nenhuma pode sair deste módulo.
-    except Exception as erro:
-        raise ErroElf(".eh_frame malformado") from erro
+    """Início e tamanho de cada FDE, em uma só passada.
+
+    As instruções de CFI e o LSDA não são interpretados: o comprimento da entrada basta para
+    pulá-los. O leitor do pyelftools os guarda e, com um arquivo de 1 MB, chegava a 2,9 GB.
+    """
+    codificacoes: dict[int, int] = {}  # posição do CIE -> codificação dos ponteiros
+    intervalos = []
+    posicao = 0
+    while posicao < len(eh_frame):
+        entrada = _Leitor(eh_frame, posicao, len(eh_frame))
+        comprimento = entrada.inteiro(4)
+        if comprimento == 0xFFFFFFFF:
+            raise ErroElf(".eh_frame com entrada de 64 bits não é suportado")
+        inicio = entrada.posicao
+        entrada.fim = inicio + comprimento
+        if entrada.fim > len(eh_frame):
+            raise ErroElf(".eh_frame malformado: entrada passa do fim da seção")
+        # Comprimento zero é o terminador; o ligador pode deixar entradas depois dele.
+        if comprimento > 0:
+            distancia_do_cie = entrada.inteiro(4)
+            if distancia_do_cie == 0:
+                codificacoes[posicao] = _codificacao_do_cie(entrada)
+            elif inicio - distancia_do_cie in codificacoes:
+                codificacao = codificacoes[inicio - distancia_do_cie]
+                base = endereco + entrada.posicao if codificacao & 0xF0 == RELATIVO_AO_CAMPO else 0
+                formato = codificacao & 0x0F
+                # A soma dá a volta em 64 bits, como no processador.
+                primeiro = (base + entrada.ponteiro(formato)) % 2**64
+                intervalos.append((primeiro, entrada.ponteiro(formato)))
+            else:
+                raise ErroElf(".eh_frame malformado: FDE não aponta para um CIE anterior")
+        posicao = entrada.fim
+    return intervalos
+
+
+def _codificacao_do_cie(cie: _Leitor) -> int:
+    """Lê o CIE, depois do campo de identificação, até a codificação usada nos seus FDEs."""
+    versao = cie.inteiro(1)
+    if versao not in (1, 3):
+        raise ErroElf(f".eh_frame com CIE de versão {versao} não é suportado")
+    aumento = cie.texto()
+    cie.leb128()  # alinhamento do código
+    cie.leb128()  # alinhamento dos dados
+    if versao == 1:
+        cie.inteiro(1)  # registrador de retorno
+    else:
+        cie.leb128()
+    codificacao = ABSOLUTO
+    if aumento:
+        if not aumento.startswith(b"z"):
+            raise ErroElf(".eh_frame com aumento de CIE desconhecido")
+        cie.leb128()  # comprimento do aumento
+    for letra in aumento[1:].decode("latin-1"):
+        if letra == "R":
+            codificacao = cie.inteiro(1)
+        elif letra == "P":
+            personalidade = cie.inteiro(1)
+            if personalidade & 0x70 == ALINHADO:
+                raise ErroElf(".eh_frame com codificação de ponteiro não suportada: alinhada")
+            cie.ponteiro(personalidade & 0x0F)
+        elif letra == "L":
+            cie.inteiro(1)  # codificação do LSDA
+        elif letra not in "SB":
+            raise ErroElf(".eh_frame com aumento de CIE desconhecido")
+    if codificacao & 0xF0 not in (ABSOLUTO, RELATIVO_AO_CAMPO):
+        raise ErroElf(f".eh_frame com codificação de ponteiro não suportada: {codificacao:#x}")
+    return codificacao
 
 
 def _funcoes(

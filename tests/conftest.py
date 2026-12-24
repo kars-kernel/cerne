@@ -1,4 +1,5 @@
 import os
+import struct
 import subprocess
 from collections.abc import Callable
 from functools import partial
@@ -27,6 +28,25 @@ __attribute__((noinline)) static int interna(int x) { return x * 7 + tabela[x & 
 
 int chama(int x) { return interna(x) + maior(x, 3); }
 """
+
+
+def elf_forjado(texto: bytes, eh_frame: bytes, *, endereco: int = 0x1000, extras: int = 0) -> bytes:
+    """ELF mínimo com .text, .eh_frame em 0x10000000 e `extras` seções vazias."""
+    nomes = b"\0.text\0.eh_frame\0"
+    inicio_da_tabela = 64 + len(texto) + len(eh_frame) + len(nomes)
+    # sh_name, sh_type, sh_flags, sh_addr, sh_offset, sh_size e o resto, que não é lido.
+    secoes = [
+        (0, 0, 0, 0, 0, 0),
+        (1, 1, 6, endereco, 64, len(texto)),
+        (7, 1, 2, 0x10000000, 64 + len(texto), len(eh_frame)),
+        (0, 3, 0, 0, 64 + len(texto) + len(eh_frame), len(nomes)),
+        *[(0, 1, 6, 0, 0, 0)] * extras,
+    ]
+    cabecalho = b"\x7fELF\x02\x01\x01".ljust(16, b"\0") + struct.pack(
+        "<HHIQQQIHHHHHH", 3, 62, 1, 0, 0, inicio_da_tabela, 0, 64, 56, 0, 64, len(secoes), 3
+    )
+    tabela = b"".join(struct.pack("<IIQQQQIIQQ", *secao, 0, 0, 1, 0) for secao in secoes)
+    return cabecalho + texto + eh_frame + nomes + tabela
 
 
 def compilar_em(
