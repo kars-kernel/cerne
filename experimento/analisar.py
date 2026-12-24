@@ -26,8 +26,6 @@ from medir import (
 
 SEMENTE = 20261224
 REAMOSTRAGENS = 10_000
-SORTEIOS = 1_000
-TOLERANCIA_DO_ACASO = 0.02
 # H5 não soma o que é igual por construção ou não transforma nada.
 FAMILIAS_FORA_DA_SOMA = ("controle", "ordem", "preenchimento")
 
@@ -124,32 +122,6 @@ def intervalo(por_programa: list[int]) -> tuple[int, int]:
     somas = np.array(por_programa)[escolhidos].sum(axis=1)
     minimo, maximo = np.percentile(somas, [2.5, 97.5], method="nearest")
     return int(minimo), int(maximo)
-
-
-def acaso(medidas: list[Medida]) -> dict[str, float]:
-    """Fração de primeiros lugares, por técnica, quando os nomes dos programas são embaralhados.
-
-    Usa a mesma `vencedora` da análise. Se ela tirasse proveito de algo além da nota, a fração
-    passaria de 1 sobre o número de candidatas.
-    """
-    sorteio = np.random.default_rng(SEMENTE)
-    acertos: dict[str, list[float]] = defaultdict(list)
-    for (tecnica, _, _), grupo in _agrupar(medidas).items():
-        notas = _notas_por_programa(grupo)
-        nomes = list(notas)
-        indice = {nome: i for i, nome in enumerate(nomes)}
-        escolhas = [vencedora(candidatas) for candidatas in notas.values()]
-        vencedoras = np.array([-1 if nome is None else indice[nome] for nome in escolhas])
-        rotulos = np.array([sorteio.permutation(len(nomes)) for _ in range(SORTEIOS)])
-        acertos[tecnica].append(float((rotulos == vencedoras).mean()))
-    return {tecnica: float(np.mean(fracoes)) for tecnica, fracoes in acertos.items()}
-
-
-def conferir_acaso(fracoes: dict[str, float], candidatas: int) -> None:
-    teto = 1 / candidatas + TOLERANCIA_DO_ACASO
-    acima = {tecnica: fracao for tecnica, fracao in fracoes.items() if fracao > teto}
-    if acima:
-        raise ErroMedida(f"rótulos embaralhados acertam mais que o acaso ({teto:.3f}): {acima}")
 
 
 def somar_por_programa(
@@ -301,8 +273,6 @@ def main() -> int:
     limiares = ler_limiares()
     try:
         conferir_controle(medidas)
-        fracoes = acaso(medidas)
-        conferir_acaso(fracoes, len({m.projeto_b for m in medidas}))
     except ErroMedida as erro:
         print(f"ERRO {erro}", file=sys.stderr)
         return 1
@@ -331,11 +301,6 @@ def main() -> int:
         RESULTADOS / "hipoteses.csv",
         ["hipotese", "valores", "situacao"],
         [[h, v, "derrubada" if caiu else "não derrubada"] for h, v, caiu in decidir(celulas)],
-    )
-    _gravar(
-        RESULTADOS / "acaso.csv",
-        ["tecnica", "primeiro_lugar_com_rotulos_embaralhados"],
-        [[tecnica, f"{fracao:.4f}"] for tecnica, fracao in fracoes.items()],
     )
     desenhar(medidas, celulas, limiares)
     return 0

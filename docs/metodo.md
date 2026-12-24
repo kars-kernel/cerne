@@ -238,3 +238,12 @@ resultados**, e por isso é exploratório:
 - A conferência dos 736 hashes do ppdeep e das 540.960 comparações entre eles com o ssdeep 2.14.1, porque
   o `ssdeep` reconheceu 5 de 192. Não houve diferença. Ela não faz parte de `make experimento`.
 - As medianas de `sem-r12` pelo critério original de H3.
+
+## Correções depois dos resultados (24/12/2026)
+
+Uma segunda revisão refez as notas, os limiares e as contas com código independente e não achou diferença.
+Limiares, notas e contagens continuam os mesmos. Mudou o seguinte:
+
+- **O controle dos rótulos embaralhados foi removido.** Ele sorteava os nomes sem olhar para a escolha da
+  análise, e por isso dava cerca de 1/12 com qualquer regra, até com uma que escolhesse a menor nota. Um
+  controle que não consegue falhar não controla nada. Fica valendo o outro, o da recompilação idêntica.

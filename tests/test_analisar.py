@@ -1,11 +1,10 @@
-import random
 from pathlib import Path
 
 import pytest
 
 import analisar
 import figuras
-from medir import ErroMedida, Escolha, Medida
+from medir import Escolha, Medida
 
 NOMES = [f"p{i}" for i in range(12)]
 LIMIARES = {t: Escolha(0, 0.5) for t in ("ssdeep", "bytes", "instrucoes", "cfg")}
@@ -89,27 +88,6 @@ def test_intervalo_reamostra_programas() -> None:
     # Binomial(12; 0,25): P(0) = 3,2%, então o quantil de 2,5% é 0; o de 5% seria 1.
     assert analisar.intervalo([1, 0, 0, 0] * 3) == (0, 6)
     assert analisar.intervalo([]) == (0, 0)
-
-
-def test_rotulos_embaralhados_levam_o_primeiro_lugar_ao_acaso() -> None:
-    perfeita = acertando(12)
-    [celula] = analisar.resumir(perfeita, LIMIARES)
-    assert sum(p.primeiro for p in celula.programas) == 12
-    sorteio = random.Random(1)
-    qualquer = [m._replace(nota=sorteio.random(), tecnica="cfg") for m in perfeita]
-
-    fracoes = analisar.acaso(perfeita + qualquer)
-
-    assert fracoes == {
-        "bytes": pytest.approx(1 / 12, abs=0.01),
-        "cfg": pytest.approx(1 / 12, abs=0.01),
-    }
-    analisar.conferir_acaso(fracoes, 12)
-
-
-def test_acerto_acima_do_acaso_com_rotulos_embaralhados_aborta() -> None:
-    with pytest.raises(ErroMedida, match="acaso"):
-        analisar.conferir_acaso({"bytes": 0.12}, 12)
 
 
 def cenario(
