@@ -99,8 +99,8 @@ def test_funcoes_acha_o_par_certo_sem_simbolos(
     assert main(["funcoes", *argumentos, "--json", "--min-blocos", "3"]) == 0
 
     saida = json.loads(capsys.readouterr().out)
-    nomes_a = {hex(f.endereco): nome for f, nome in simbolos_de_funcao(a).items()}
-    nomes_b = {hex(f.endereco): nome for f, nome in simbolos_de_funcao(b).items()}
+    nomes_a = {hex(f.endereco): nome for f, [nome] in simbolos_de_funcao(a).items()}
+    nomes_b = {hex(f.endereco): nome for f, [nome] in simbolos_de_funcao(b).items()}
     assert {nomes_a[item["endereco"]] for item in saida["funcoes"]} == {"conta", "mdc", "busca"}
     for item in saida["funcoes"]:
         assert item["blocos"] >= 3

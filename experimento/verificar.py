@@ -1,9 +1,11 @@
 """Confere o corpus compilado antes de qualquer medida.
 
 Termina com erro se faltar binário, se as fronteiras de função divergirem dos símbolos, se
-um programa for pequeno demais ou se a recompilação idêntica mudar o .text.
+um programa for pequeno demais, se a recompilação idêntica mudar o .text ou se uma opção não
+tiver o efeito esperado.
 """
 
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -13,29 +15,32 @@ from elftools.elf.sections import SymbolTableSection
 
 from cerne.cfg import construir_grafo
 from cerne.elf import Binario, ErroElf, Funcao, carregar
-from cerne.instrucoes import desmontar
-from construir import CORPUS, ler_projetos, ler_variantes
+from cerne.instrucoes import desmontar, e_nop, token
+from construir import CORPUS, Variante, ler_projetos, ler_variantes
 
 VARIANTE_PRINCIPAL = "gcc-O2"
 VARIANTE_DE_CONTROLE = "gcc-O2-repetida"
 TEXTO_MINIMO = 4096
 INSTRUCOES_MINIMAS = 20
+NOP = b"\x90"
 
 Corpus = dict[tuple[str, str], Binario]  # chave: projeto e variante
 CodigoComum = tuple[int, dict[str, list[Funcao]]]
 
 
-def simbolos_de_funcao(gabarito: Path) -> dict[Funcao, str]:
+def simbolos_de_funcao(gabarito: Path) -> dict[Funcao, list[str]]:
+    """Nomes de cada função; há mais de um quando o código tem sinônimos."""
+    nomes: dict[Funcao, list[str]] = {}
     with gabarito.open("rb") as arquivo:
         elf = ELFFile(arquivo)
         indice_do_texto = elf.get_section_index(".text")
         tabela = elf.get_section_by_name(".symtab")
         assert isinstance(tabela, SymbolTableSection)
-        return {
-            Funcao(simbolo["st_value"], simbolo["st_size"]): simbolo.name
-            for simbolo in tabela.iter_symbols()
-            if simbolo["st_info"]["type"] == "STT_FUNC" and simbolo["st_shndx"] == indice_do_texto
-        }
+        for simbolo in tabela.iter_symbols():
+            if simbolo["st_info"]["type"] == "STT_FUNC" and simbolo["st_shndx"] == indice_do_texto:
+                funcao = Funcao(simbolo["st_value"], simbolo["st_size"])
+                nomes.setdefault(funcao, []).append(simbolo.name)
+    return {funcao: sorted(lista) for funcao, lista in nomes.items()}
 
 
 def mutacoes_nulas(
@@ -71,6 +76,50 @@ def desmontagens_incompletas(binario: Binario) -> int:
     )
 
 
+def usa_r12(binario: Binario) -> bool:
+    return any(
+        re.search(r"\br12[dwb]?\b", instrucao.op_str)
+        for funcao in binario.funcoes
+        for instrucao in desmontar(binario, funcao)
+    )
+
+
+def so_acrescenta_nops(
+    variante: Binario, base: Binario, nomes: dict[Funcao, list[str]], quantos: int
+) -> bool:
+    """Toda função começa com os NOPs pedidos e, sem NOP algum, é igual à da base."""
+
+    def sem_nops(binario: Binario) -> list[list[str]]:
+        return [
+            [token(i) for i in desmontar(binario, funcao) if not e_nop(i)]
+            for funcao in binario.funcoes
+        ]
+
+    # A parte `.cold` de uma função é alcançada por salto: não é entrada e não recebe NOP.
+    entradas = [f for f in variante.funcoes if not nomes[f][0].endswith(".cold")]
+    return all(
+        variante.codigo(funcao).startswith(NOP * quantos) for funcao in entradas
+    ) and sem_nops(variante) == sem_nops(base)
+
+
+def efeitos_ausentes(projeto: str, binarios: Corpus, variantes: list[Variante]) -> list[str]:
+    """Variantes cuja opção não fez no binário o que o experimento supõe."""
+    erros = []
+    if usa_r12(binarios[projeto, "sem-r12"]):
+        erros.append(f"{projeto}/sem-r12: ainda usa r12")
+    for variante in variantes:
+        if variante.nome.startswith("nops-"):
+            assert variante.base is not None
+            nomes = simbolos_de_funcao(CORPUS / "gabarito" / projeto / f"{variante.nome}.so")
+            atual, base = binarios[projeto, variante.nome], binarios[projeto, variante.base]
+            if not so_acrescenta_nops(atual, base, nomes, int(variante.nome.split("-")[1])):
+                erros.append(f"{projeto}/{variante.nome}: difere da base em mais que NOPs")
+    ordens = [binarios[projeto, v.nome].texto for v in variantes if v.familia == "ordem"]
+    if len(set(ordens)) != len(ordens):
+        erros.append(f"{projeto}: duas sementes deram a mesma ordem")
+    return erros
+
+
 def ler_binarios(projetos: list[str], variantes: list[str]) -> tuple[Corpus, list[str]]:
     binarios: Corpus = {}
     erros = []
@@ -99,7 +148,7 @@ def imprimir_codigo_comum(principais: dict[str, Binario]) -> None:
         locais = []
         for projeto, funcoes in ocorrencias.items():
             nomes = simbolos_de_funcao(CORPUS / "gabarito" / projeto / f"{VARIANTE_PRINCIPAL}.so")
-            locais += [f"{projeto}:{nomes[funcao]}" for funcao in funcoes]
+            locais += [f"{projeto}:{nomes[funcao][0]}" for funcao in funcoes]
         print(f"  {tamanho} instruções: {' '.join(locais)}")
 
 
@@ -122,6 +171,13 @@ def main() -> int:
     if len(nulas[VARIANTE_DE_CONTROLE]) != len(projetos):
         print("ERRO a recompilação idêntica mudou o .text", file=sys.stderr)
         return 1
+
+    ausentes = [erro for p in projetos for erro in efeitos_ausentes(p, binarios, variantes)]
+    if ausentes:
+        print("\n".join(f"ERRO {erro}" for erro in ausentes), file=sys.stderr)
+        return 1
+    print("\nEfeito conferido em todos os projetos: sem-r12 não usa r12, nops-* só acrescentam")
+    print("os NOPs pedidos e as cinco sementes dão ordens diferentes")
 
     principais = {projeto: binarios[projeto, VARIANTE_PRINCIPAL] for projeto in projetos}
     print(f"\n.text em {VARIANTE_PRINCIPAL}, em bytes:")
