@@ -1,0 +1,5 @@
+hipotese,valores,situacao
+"H2, ssdeep em cada semente de ordem","ordem-1 0, ordem-2 0, ordem-3 0, ordem-4 0, ordem-5 1",não derrubada
+"H3, reconhecidos em sem-r12","bytes 12, instrucoes 12",derrubada
+"H4, reconhecidos em gcc-O0","sha256 0, ssdeep 0, tlsh 0, bytes 0, instrucoes 0, instrucoes-sem-nop 0, cfg 1",não derrubada
+"H5, primeiros lugares somados","cfg 183, instrucoes 176",derrubada

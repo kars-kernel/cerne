@@ -1,0 +1,8 @@
+tecnica,pares_positivos,reconhecidos,reconhecidos_min,reconhecidos_max,falsos_positivos,negativos,primeiro_lugar,primeiro_lugar_min,primeiro_lugar_max
+sha256,192,0,0,0,0,2112,0,0,0
+ssdeep,192,5,0,12,0,2112,5,0,12
+tlsh,192,59,45,72,0,2112,156,144,167
+bytes,192,144,132,156,40,2112,188,183,192
+instrucoes,192,119,116,122,0,2112,176,171,181
+instrucoes-sem-nop,192,126,118,136,0,2112,175,169,182
+cfg,192,134,119,151,1,2112,183,167,192

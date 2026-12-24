@@ -1,0 +1,8 @@
+tecnica,primeiro_lugar_com_rotulos_embaralhados
+sha256,0.0029
+ssdeep,0.0064
+tlsh,0.0837
+bytes,0.0832
+instrucoes,0.0826
+instrucoes-sem-nop,0.0838
+cfg,0.0834
