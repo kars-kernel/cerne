@@ -6,7 +6,7 @@ CORPUS := $(EXPERIMENTO)/corpus
 RECORTE :=
 CPUS := 3
 
-.PHONY: test lint imagem corpus verificar ajuste experimento
+.PHONY: test lint imagem corpus verificar ajuste experimento exploratorio
 
 test:
 	$(UV) pytest
@@ -43,3 +43,7 @@ ajuste:
 experimento:
 	$(UV) python experimento/medir.py teste
 	$(UV) python experimento/analisar.py
+
+# Contas feitas depois de ver os resultados; só lê os CSVs.
+exploratorio:
+	$(UV) python experimento/exploratorio.py

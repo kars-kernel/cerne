@@ -180,7 +180,7 @@ def decidir(celulas: list[Celula]) -> list[tuple[str, str, bool]]:
     ]
 
 
-def _gravar(caminho: Path, cabecalho: list[str], linhas: list[list[object]]) -> None:
+def gravar_tabela(caminho: Path, cabecalho: list[str], linhas: list[list[object]]) -> None:
     with caminho.open("w", newline="") as arquivo:
         tabela = csv.writer(arquivo, lineterminator="\n")
         tabela.writerow(cabecalho)
@@ -279,25 +279,25 @@ def main() -> int:
     celulas = resumir(medidas, limiares)
     primeiro_lugar = ["primeiro_lugar", "primeiro_lugar_min", "primeiro_lugar_max"]
     reconhecidos = ["reconhecidos", "reconhecidos_min", "reconhecidos_max"]
-    _gravar(
+    gravar_tabela(
         RESULTADOS / "por_variante.csv",
         ["tecnica", "familia", "variante", "nulas", "programas", *reconhecidos]
         + ["falsos_positivos", "negativos", *primeiro_lugar]
         + ["empates", "sem_nota", "margem_mediana"],
         [linha_da_celula(celula) for celula in celulas],
     )
-    _gravar(
+    gravar_tabela(
         RESULTADOS / "total.csv",
         ["tecnica", "pares_positivos", *reconhecidos]
         + ["falsos_positivos", "negativos", *primeiro_lugar],
         [linha_do_total(celulas, tecnica) for tecnica in limiares],
     )
-    _gravar(
+    gravar_tabela(
         RESULTADOS / "so_tamanho.csv",
         ["variante", *primeiro_lugar],
         linhas_do_tamanho(ler_medidas(RESULTADOS / "tamanho.csv")),
     )
-    _gravar(
+    gravar_tabela(
         RESULTADOS / "hipoteses.csv",
         ["hipotese", "valores", "situacao"],
         [[h, v, "derrubada" if caiu else "não derrubada"] for h, v, caiu in decidir(celulas)],
