@@ -198,6 +198,14 @@ def test_fde_com_tamanho_mentiroso(
         carregar_bytes(valido)
 
 
+def test_fde_vazio_nao_vira_funcao(valido: bytearray, carregar_bytes: CarregarBytes) -> None:
+    antes = carregar_bytes(valido).funcoes
+    struct.pack_into("<I", valido, primeiro_fde(valido) + 12, 0)
+    depois = carregar_bytes(valido).funcoes
+    assert len(depois) == len(antes) - 1
+    assert all(funcao.tamanho > 0 for funcao in depois)
+
+
 def test_fdes_sobrepostos(valido: bytearray, carregar_bytes: CarregarBytes) -> None:
     campo = primeiro_fde(valido) + 12
     struct.pack_into("<I", valido, campo, u32(valido, campo) + 17)

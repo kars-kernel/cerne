@@ -101,12 +101,19 @@ def grafo_de(codigo: str) -> Grafo:
         ("eb 7f", ()),  # jmp para outra função (chamada de cauda)
         ("75 01 b8 00 00 00 00 c3", (0x1002,)),  # jne para o meio do mov
         ("e2 fe c3", (0x1000, 0x1002)),  # loop, que o capstone não põe no grupo de saltos
-        ("0f 0b c3", ()),  # ud2 não continua no bloco seguinte
         ("e8 00 00 00 00", ()),  # função que termina em chamada sem retorno
     ],
 )
 def test_sucessores_do_primeiro_bloco(codigo: str, sucessores: tuple[int, ...]) -> None:
     assert grafo_de(codigo).blocos[0x1000].sucessores == sucessores
+
+
+@pytest.mark.parametrize("codigo", ["75 02 0f 0b c3", "75 02 90 f4 c3"])
+def test_ud2_e_hlt_nao_continuam_no_bloco_seguinte(codigo: str) -> None:
+    # jne 1004; ud2 (ou nop; hlt); ret
+    blocos = grafo_de(codigo).blocos
+    assert blocos[0x1000].sucessores == (0x1002, 0x1004)
+    assert blocos[0x1002].sucessores == ()
 
 
 def test_funcao_que_nao_desmonta_tem_grafo_vazio() -> None:
@@ -153,6 +160,16 @@ def test_rotulo_distingue_a_direcao_da_aresta() -> None:
     bifurca = Grafo({0: Bloco((1, 2), 0), 1: Bloco((), 0), 2: Bloco((), 0)}, 0)
     junta = Grafo({0: Bloco((2,), 0), 1: Bloco((2,), 0), 2: Bloco((), 0)}, 0)
     assert rotulos(bifurca, 1) != rotulos(junta, 1)
+
+
+def test_rotulo_enxerga_sucessor_e_predecessor() -> None:
+    def par(chamadas_do_primeiro: int, chamadas_do_segundo: int) -> Grafo:
+        return Grafo({0: Bloco((1,), chamadas_do_primeiro), 1: Bloco((), chamadas_do_segundo)}, 0)
+
+    # Mudar um bloco tem de mudar também o rótulo do outro: nenhum sobra em comum.
+    base = rotulos(par(0, 0), 1)
+    assert not base & rotulos(par(0, 1), 1)
+    assert not base & rotulos(par(1, 0), 1)
 
 
 def test_rotulos_nao_dependem_do_processo() -> None:

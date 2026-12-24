@@ -12,7 +12,6 @@ from capstone.x86 import (
     X86_GRP_RET,
     X86_INS_HLT,
     X86_INS_JMP,
-    X86_INS_LJMP,
     X86_INS_UD2,
     X86_OP_IMM,
 )
@@ -77,7 +76,6 @@ def _e_salto(instrucao: CsInsn) -> bool:
 def _interrompe_o_fluxo(instrucao: CsInsn) -> bool:
     return instrucao.group(X86_GRP_RET) or instrucao.id in (
         X86_INS_JMP,
-        X86_INS_LJMP,
         X86_INS_UD2,
         X86_INS_HLT,
     )
