@@ -1,0 +1,236 @@
+# Cada projeto é compilado a partir desta lista, sem rodar configure, make nem script dele.
+# `arquivo_licenca` é onde o texto da licença foi conferido no commit fixado.
+# As licenças ficam registradas mas nada do corpus é redistribuído.
+# `cabecalhos_vazios` substitui o que o configure geraria; os valores vão em `definicoes`.
+
+[[projeto]]
+nome = "zlib"
+url = "https://github.com/madler/zlib"
+commit = "3a4e51569cbdf19726935cd308e69d395d051935"
+licenca = "Zlib"
+arquivo_licenca = "LICENSE"
+arquivos = ["*.c"]
+inclusoes = ["."]
+definicoes = ["HAVE_UNISTD_H"]
+
+[[projeto]]
+nome = "lz4"
+url = "https://github.com/lz4/lz4"
+commit = "0dde6c659069f81059499ba9ccca6c9851d81b34"
+licenca = "BSD-2-Clause"
+arquivo_licenca = "lib/LICENSE"
+arquivos = ["lib/*.c"]
+inclusoes = ["lib"]
+
+[[projeto]]
+nome = "brotli"
+url = "https://github.com/google/brotli"
+commit = "eb91887887564007363be8e098a1809bae3967b0"
+licenca = "MIT"
+arquivo_licenca = "LICENSE"
+arquivos = ["c/common/*.c", "c/dec/*.c", "c/enc/*.c"]
+inclusoes = ["c", "c/include"]
+
+[[projeto]]
+nome = "lua"
+url = "https://github.com/lua/lua"
+commit = "febad3d2559631411aaa9916597617ed5a76a185"
+licenca = "MIT"
+arquivo_licenca = "lua.h"
+arquivos = [
+    "lapi.c", "lauxlib.c", "lbaselib.c", "lcode.c", "lcorolib.c", "lctype.c", "ldblib.c",
+    "ldebug.c", "ldo.c", "ldump.c", "lfunc.c", "lgc.c", "linit.c", "liolib.c", "llex.c",
+    "lmathlib.c", "lmem.c", "loadlib.c", "lobject.c", "lopcodes.c", "loslib.c", "lparser.c",
+    "lstate.c", "lstring.c", "lstrlib.c", "ltable.c", "ltablib.c", "ltm.c", "lundump.c",
+    "lutf8lib.c", "lvm.c", "lzio.c",
+]
+inclusoes = ["."]
+definicoes = ["LUA_USE_LINUX"]
+
+[[projeto]]
+nome = "cJSON"
+url = "https://github.com/DaveGamble/cJSON"
+commit = "6d9f2443ab071f86e5d9b43025a40929ec41c46c"
+licenca = "MIT"
+arquivo_licenca = "LICENSE"
+arquivos = ["cJSON.c", "cJSON_Utils.c"]
+inclusoes = ["."]
+
+[[projeto]]
+nome = "quickjs"
+url = "https://github.com/bellard/quickjs"
+commit = "6daaa0f12ac4614ffe81376f6f86cc962d4693e7"
+licenca = "MIT"
+arquivo_licenca = "LICENSE"
+arquivos = [
+    "quickjs.c", "quickjs-libc.c", "cutils.c", "dtoa.c", "libregexp.c", "libunicode.c",
+]
+inclusoes = ["."]
+definicoes = ["_GNU_SOURCE", 'CONFIG_VERSION="cerne"']
+
+[[projeto]]
+nome = "Monocypher"
+url = "https://github.com/LoupVaillant/Monocypher"
+commit = "00264d3760640524f3a542d5f14d514169ac4471"
+licenca = "BSD-2-Clause OR CC0-1.0"
+arquivo_licenca = "LICENCE.md"
+arquivos = ["src/monocypher.c", "src/optional/monocypher-ed25519.c"]
+inclusoes = ["src", "src/optional"]
+
+[[projeto]]
+nome = "md4c"
+url = "https://github.com/mity/md4c"
+commit = "f9e5eb232b95b737373ae706648cb75bd259ed1a"
+licenca = "MIT"
+arquivo_licenca = "LICENSE.md"
+arquivos = ["src/*.c"]
+inclusoes = ["src"]
+
+[[projeto]]
+nome = "sds"
+url = "https://github.com/antirez/sds"
+commit = "5347739b1581fcba74fd5cab1fc21d2aef317d71"
+licenca = "BSD-2-Clause"
+arquivo_licenca = "LICENSE"
+arquivos = ["sds.c"]
+inclusoes = ["."]
+
+[[projeto]]
+nome = "BLAKE3"
+url = "https://github.com/BLAKE3-team/BLAKE3"
+commit = "5598db50296ffeb363f7fe37e81c99fa5eb35121"
+licenca = "CC0-1.0 OR Apache-2.0 OR Apache-2.0 WITH LLVM-exception"
+arquivo_licenca = "LICENSE_CC0"
+arquivos = ["c/blake3.c", "c/blake3_dispatch.c", "c/blake3_portable.c"]
+inclusoes = ["c"]
+definicoes = ["BLAKE3_NO_SSE2", "BLAKE3_NO_SSE41", "BLAKE3_NO_AVX2", "BLAKE3_NO_AVX512"]
+
+[[projeto]]
+nome = "QR-Code-generator"
+url = "https://github.com/nayuki/QR-Code-generator"
+commit = "9a217d443937f60cc56c1458c39a211d7f2d3af5"
+licenca = "MIT"
+arquivo_licenca = "c/qrcodegen.c"
+arquivos = ["c/qrcodegen.c"]
+inclusoes = ["c"]
+
+[[projeto]]
+nome = "libtommath"
+url = "https://github.com/libtom/libtommath"
+commit = "76f6321cda7a22f344aaa9d58977965f75f2de5f"
+licenca = "Unlicense"
+arquivo_licenca = "LICENSE"
+arquivos = ["mp_*.c", "s_mp_*.c"]
+inclusoes = ["."]
+
+[[projeto]]
+nome = "microui"
+url = "https://github.com/rxi/microui"
+commit = "0850aba860959c3e75fb3e97120ca92957f9d057"
+licenca = "MIT"
+arquivo_licenca = "LICENSE"
+arquivos = ["src/microui.c"]
+inclusoes = ["src"]
+
+[[projeto]]
+nome = "parson"
+url = "https://github.com/kgabis/parson"
+commit = "ec53fb6528b45811df9db0db22cab96a94a96a11"
+licenca = "MIT"
+arquivo_licenca = "LICENSE"
+arquivos = ["parson.c"]
+inclusoes = ["."]
+
+[[projeto]]
+nome = "libyaml"
+url = "https://github.com/yaml/libyaml"
+commit = "1ebd83d894d4fc476a23977e85a2164c28aadf6b"
+licenca = "MIT"
+arquivo_licenca = "License"
+arquivos = ["src/*.c"]
+inclusoes = ["include", "src"]
+definicoes = [
+    "YAML_VERSION_MAJOR=0", "YAML_VERSION_MINOR=2", "YAML_VERSION_PATCH=5",
+    'YAML_VERSION_STRING="0.2.5"',
+]
+cabecalhos_vazios = ["config.h"]
+
+[[projeto]]
+nome = "libexpat"
+url = "https://github.com/libexpat/libexpat"
+commit = "fc4dd2ac18cd7cacb617e6ed26a3eebabb6039bd"
+licenca = "MIT"
+arquivo_licenca = "COPYING"
+arquivos = [
+    "expat/lib/xmlparse.c", "expat/lib/xmlrole.c", "expat/lib/xmltok.c",
+    "expat/lib/random_getrandom.c",
+]
+inclusoes = ["expat/lib"]
+definicoes = [
+    "HAVE_GETRANDOM", "XML_NS", "XML_DTD", "XML_GE=1", "XML_CONTEXT_BYTES=1024",
+    "BYTEORDER=1234",
+]
+cabecalhos_vazios = ["expat_config.h"]
+
+[[projeto]]
+nome = "utf8proc"
+url = "https://github.com/JuliaStrings/utf8proc"
+commit = "f72a4023617e2d879f2ca93086fd02bc7e3149fe"
+licenca = "MIT; tabelas de dados sob a licença Unicode"
+arquivo_licenca = "LICENSE.md"
+arquivos = ["utf8proc.c"]
+inclusoes = ["."]
+
+[[projeto]]
+nome = "tomlc99"
+url = "https://github.com/cktan/tomlc99"
+commit = "62ce93ceb713dc49909d0fef1411f9d37bef83f2"
+licenca = "MIT"
+arquivo_licenca = "LICENSE"
+arquivos = ["toml.c"]
+inclusoes = ["."]
+
+[[projeto]]
+nome = "btree.c"
+url = "https://github.com/tidwall/btree.c"
+commit = "48634e841e32c7c1e91d5319002bab4f5f8842f0"
+licenca = "MIT"
+arquivo_licenca = "LICENSE"
+arquivos = ["btree.c"]
+inclusoes = ["."]
+
+[[projeto]]
+nome = "fe"
+url = "https://github.com/rxi/fe"
+commit = "ed4cda96bd582cbb08520964ba627efb40f3dd91"
+licenca = "MIT"
+arquivo_licenca = "LICENSE"
+arquivos = ["src/fe.c"]
+inclusoes = ["src"]
+
+[[projeto]]
+nome = "mpc"
+url = "https://github.com/orangeduck/mpc"
+commit = "1049534fc56b1971345c7aaa792dea55d6f9b7bc"
+licenca = "BSD-2-Clause-Views"
+arquivo_licenca = "LICENSE.md"
+arquivos = ["mpc.c"]
+inclusoes = ["."]
+
+[[projeto]]
+nome = "yyjson"
+url = "https://github.com/ibireme/yyjson"
+commit = "a20d571a4f209db1be4d6028774cf29ab57d9e34"
+licenca = "MIT"
+arquivo_licenca = "LICENSE"
+arquivos = ["src/yyjson.c"]
+inclusoes = ["src"]
+
+[[projeto]]
+nome = "tinyexpr"
+url = "https://github.com/codeplea/tinyexpr"
+commit = "ba2e32bbcc2d1e644a7e132d24c2f542821cabe0"
+licenca = "Zlib"
+arquivo_licenca = "LICENSE"
+arquivos = ["tinyexpr.c"]
+inclusoes = ["."]

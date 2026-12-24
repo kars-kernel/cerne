@@ -7,12 +7,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from conftest import Compilar
 from elftools.elf.elffile import ELFFile
 from elftools.elf.sections import SymbolTableSection
 
 from cerne import elf
 from cerne.elf import Binario, ErroElf, Funcao, carregar
+from conftest import Compilar
 
 # Posições dos campos alterados nos testes, segundo elf(5).
 EI_CLASS, EI_DATA = 4, 5

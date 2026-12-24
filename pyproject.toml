@@ -21,17 +21,22 @@ where = ["src"]
 
 [tool.ruff]
 line-length = 100
+src = ["src", "experimento", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "SIM"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["experimento"]
 addopts = "-q"
 
 [tool.mypy]
 python_version = "3.11"
 strict = true
+files = ["src", "tests", "experimento"]
+exclude = "^experimento/corpus/"
+mypy_path = "experimento"
 
 [[tool.mypy.overrides]]
 module = ["capstone.*", "elftools.*", "ppdeep", "tlsh"]

@@ -1,12 +1,13 @@
 import subprocess
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import pytest
 
 Compilar = Callable[..., Path]
 
-OPCOES_CORPUS = ("-g", "-fPIC", "-shared", "-nostartfiles")
+OPCOES_CORPUS = ("-g", "-fPIC", "-shared", "-nostdlib")
 
 FONTE = """
 #include <stddef.h>
@@ -27,20 +28,25 @@ int chama(int x) { return interna(x) + maior(x, 3); }
 """
 
 
+def compilar_em(
+    pasta: Path,
+    *opcoes: str,
+    fonte: str = FONTE,
+    compilador: str = "gcc",
+    nome: str = "teste.so",
+) -> Path:
+    arquivo_c = pasta / "teste.c"
+    arquivo_c.write_text(fonte)
+    saida = pasta / nome
+    subprocess.run(
+        [compilador, *OPCOES_CORPUS, *opcoes, "-o", str(saida), str(arquivo_c)], check=True
+    )
+    return saida
+
+
 @pytest.fixture
 def compilar(tmp_path: Path) -> Compilar:
-    def _compilar(
-        *opcoes: str, fonte: str = FONTE, compilador: str = "gcc", nome: str = "teste.so"
-    ) -> Path:
-        arquivo_c = tmp_path / "teste.c"
-        arquivo_c.write_text(fonte)
-        saida = tmp_path / nome
-        subprocess.run(
-            [compilador, *OPCOES_CORPUS, *opcoes, "-o", str(saida), str(arquivo_c)], check=True
-        )
-        return saida
-
-    return _compilar
+    return partial(compilar_em, tmp_path)
 
 
 @pytest.fixture

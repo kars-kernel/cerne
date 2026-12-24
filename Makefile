@@ -1,9 +1,29 @@
-.PHONY: test lint
+UV := uv run --all-extras
+IMAGEM := cerne-corpus
+EXPERIMENTO := $(CURDIR)/experimento
+CORPUS := $(EXPERIMENTO)/corpus
+
+.PHONY: test lint imagem corpus
 
 test:
-	uv run pytest
+	$(UV) pytest
 
 lint:
-	uv run ruff check .
-	uv run ruff format --check .
-	uv run mypy src tests
+	$(UV) ruff check .
+	$(UV) ruff format --check .
+	$(UV) mypy
+
+imagem:
+	docker build --tag $(IMAGEM) $(EXPERIMENTO)
+
+# O contêiner compila código de terceiros: sem rede, sem privilégios e com os fontes
+# somente para leitura.
+corpus: imagem
+	$(UV) python experimento/construir.py baixar
+	mkdir -p $(CORPUS)/binarios $(CORPUS)/gabarito
+	docker run --rm --network none --read-only --tmpfs /tmp --cpus 3 \
+		--cap-drop ALL --security-opt no-new-privileges --user $$(id -u):$$(id -g) \
+		--volume $(EXPERIMENTO):/experimento:ro \
+		--volume $(CORPUS)/binarios:/experimento/corpus/binarios \
+		--volume $(CORPUS)/gabarito:/experimento/corpus/gabarito \
+		$(IMAGEM) python3 -B /experimento/construir.py compilar

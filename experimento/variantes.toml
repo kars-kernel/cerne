@@ -1,0 +1,221 @@
+# O -g não altera o .text e serve só de gabarito: as técnicas recebem o binário sem símbolos.
+# O -nostdlib deixa fora o código inicial da libc e os trechos estáticos da libc e da libgcc,
+# que seriam iguais em vários programas.
+opcoes_comuns = ["-g", "-fPIC", "-shared", "-nostdlib"]
+
+[[variante]]
+nome = "gcc-O2"
+familia = "base"
+compilador = "gcc"
+opcoes = ["-O2"]
+
+# Trocar o ligador já muda o .text. Sem esta segunda base, o efeito do lld seria
+# atribuído ao embaralhamento das variantes de ordem.
+[[variante]]
+nome = "gcc-O2-lld"
+familia = "base"
+compilador = "gcc"
+opcoes = ["-O2", "-ffunction-sections", "-fuse-ld=lld"]
+
+[[variante]]
+nome = "gcc-O2-repetida"
+familia = "controle"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2"]
+
+[[variante]]
+nome = "gcc-O0"
+familia = "otimizacao"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O0"]
+
+[[variante]]
+nome = "gcc-O1"
+familia = "otimizacao"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O1"]
+
+[[variante]]
+nome = "gcc-O3"
+familia = "otimizacao"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O3"]
+
+[[variante]]
+nome = "gcc-Os"
+familia = "otimizacao"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-Os"]
+
+[[variante]]
+nome = "clang-O0"
+familia = "compilador"
+base = "gcc-O2"
+compilador = "clang"
+opcoes = ["-O0"]
+
+[[variante]]
+nome = "clang-O1"
+familia = "compilador"
+base = "gcc-O2"
+compilador = "clang"
+opcoes = ["-O1"]
+
+[[variante]]
+nome = "clang-O2"
+familia = "compilador"
+base = "gcc-O2"
+compilador = "clang"
+opcoes = ["-O2"]
+
+[[variante]]
+nome = "clang-O3"
+familia = "compilador"
+base = "gcc-O2"
+compilador = "clang"
+opcoes = ["-O3"]
+
+[[variante]]
+nome = "clang-Os"
+familia = "compilador"
+base = "gcc-O2"
+compilador = "clang"
+opcoes = ["-Os"]
+
+[[variante]]
+nome = "nops-1"
+familia = "preenchimento"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-fpatchable-function-entry=1,0"]
+
+[[variante]]
+nome = "nops-2"
+familia = "preenchimento"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-fpatchable-function-entry=2,0"]
+
+[[variante]]
+nome = "nops-4"
+familia = "preenchimento"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-fpatchable-function-entry=4,0"]
+
+[[variante]]
+nome = "nops-8"
+familia = "preenchimento"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-fpatchable-function-entry=8,0"]
+
+[[variante]]
+nome = "nops-16"
+familia = "preenchimento"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-fpatchable-function-entry=16,0"]
+
+[[variante]]
+nome = "nops-32"
+familia = "preenchimento"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-fpatchable-function-entry=32,0"]
+
+[[variante]]
+nome = "alinhamento"
+familia = "preenchimento"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-falign-functions=64", "-falign-loops=32"]
+
+[[variante]]
+nome = "ordem-1"
+familia = "ordem"
+base = "gcc-O2-lld"
+compilador = "gcc"
+opcoes = ["-O2", "-ffunction-sections", "-fuse-ld=lld", "-Wl,--shuffle-sections=.text*=1"]
+
+[[variante]]
+nome = "ordem-2"
+familia = "ordem"
+base = "gcc-O2-lld"
+compilador = "gcc"
+opcoes = ["-O2", "-ffunction-sections", "-fuse-ld=lld", "-Wl,--shuffle-sections=.text*=2"]
+
+[[variante]]
+nome = "ordem-3"
+familia = "ordem"
+base = "gcc-O2-lld"
+compilador = "gcc"
+opcoes = ["-O2", "-ffunction-sections", "-fuse-ld=lld", "-Wl,--shuffle-sections=.text*=3"]
+
+[[variante]]
+nome = "ordem-4"
+familia = "ordem"
+base = "gcc-O2-lld"
+compilador = "gcc"
+opcoes = ["-O2", "-ffunction-sections", "-fuse-ld=lld", "-Wl,--shuffle-sections=.text*=4"]
+
+[[variante]]
+nome = "ordem-5"
+familia = "ordem"
+base = "gcc-O2-lld"
+compilador = "gcc"
+opcoes = ["-O2", "-ffunction-sections", "-fuse-ld=lld", "-Wl,--shuffle-sections=.text*=5"]
+
+[[variante]]
+nome = "sem-r12"
+familia = "registradores"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-ffixed-r12"]
+
+[[variante]]
+nome = "sem-escalonamento"
+familia = "escalonamento"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-fno-schedule-insns2"]
+
+[[variante]]
+nome = "sem-inline"
+familia = "inlining"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-fno-inline"]
+
+[[variante]]
+nome = "lto"
+familia = "inlining"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-flto"]
+
+[[variante]]
+nome = "protetor-de-pilha"
+familia = "instrumentacao"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-fstack-protector-all"]
+
+[[variante]]
+nome = "com-frame-pointer"
+familia = "instrumentacao"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-fno-omit-frame-pointer"]
+
+[[variante]]
+nome = "x86-64-v3"
+familia = "conjunto-de-instrucoes"
+base = "gcc-O2"
+compilador = "gcc"
+opcoes = ["-O2", "-march=x86-64-v3"]
