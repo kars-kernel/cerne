@@ -3,7 +3,7 @@ IMAGEM := cerne-corpus
 EXPERIMENTO := $(CURDIR)/experimento
 CORPUS := $(EXPERIMENTO)/corpus
 
-.PHONY: test lint imagem corpus
+.PHONY: test lint imagem corpus verificar
 
 test:
 	$(UV) pytest
@@ -27,3 +27,7 @@ corpus: imagem
 		--volume $(CORPUS)/binarios:/experimento/corpus/binarios \
 		--volume $(CORPUS)/gabarito:/experimento/corpus/gabarito \
 		$(IMAGEM) python3 -B /experimento/construir.py compilar
+	$(MAKE) verificar
+
+verificar:
+	$(UV) python experimento/verificar.py
