@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cerne"
+version = "0.1.0"
+description = "Compara técnicas de similaridade em executáveis ELF x86-64"
+license = "MIT"
+requires-python = ">=3.11"
+dependencies = ["capstone==5.0.9", "ppdeep==20260221", "pyelftools==0.33"]
+
+[project.optional-dependencies]
+experimento = ["matplotlib", "numpy", "py-tlsh==5.0.0"]
+
+[dependency-groups]
+dev = ["mypy", "pytest", "ruff"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+
+[[tool.mypy.overrides]]
+module = ["capstone.*", "elftools.*", "ppdeep", "tlsh"]
+ignore_missing_imports = true
