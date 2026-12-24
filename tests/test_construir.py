@@ -72,6 +72,30 @@ def test_baixar_deixa_o_commit_pedido(origem: Path, tmp_path: Path) -> None:
     assert "VALOR" in (tmp_path / "fontes/exemplo/a.c").read_text()
 
 
+def test_baixar_dentro_de_um_hook_nao_toca_no_repositorio_do_hook(
+    origem: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    alheio = tmp_path / "alheio"
+    alheio.mkdir()
+    git(alheio, "init", "-q")
+    (alheio / "trabalho.txt").write_text("commitado\n")
+    git(alheio, "add", ".")
+    git(alheio, "commit", "-qm", "alheio")
+    (alheio / "trabalho.txt").write_text("não commitado\n")
+    alvo, cabeca = projeto(origem), git(alheio, "rev-parse", "HEAD")
+
+    # É o que o git exporta para um hook.
+    with monkeypatch.context() as ambiente:
+        ambiente.setenv("GIT_DIR", str(alheio / ".git"))
+        ambiente.setenv("GIT_WORK_TREE", str(alheio))
+        ambiente.setenv("GIT_INDEX_FILE", str(alheio / ".git/index"))
+        construir.baixar(alvo, tmp_path / "fontes")
+
+    assert (alheio / "trabalho.txt").read_text() == "não commitado\n"
+    assert git(alheio, "rev-parse", "HEAD") == cabeca
+    assert git(tmp_path / "fontes/exemplo", "rev-parse", "HEAD") == alvo.commit
+
+
 def test_baixar_de_novo_desfaz_alteracao_local(origem: Path, tmp_path: Path) -> None:
     alvo = projeto(origem)
     construir.baixar(alvo, tmp_path / "fontes")

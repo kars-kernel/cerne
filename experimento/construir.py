@@ -59,8 +59,10 @@ def ler_variantes() -> tuple[list[str], list[Variante]]:
 def baixar(projeto: Projeto, fontes: Path) -> None:
     pasta = fontes / projeto.nome
     pasta.mkdir(parents=True, exist_ok=True)
+    # Dentro de um hook o git exporta GIT_DIR, e o `reset --hard` agiria no repositório do hook.
+    ambiente = {nome: valor for nome, valor in os.environ.items() if not nome.startswith("GIT_")}
     # A configuração pessoal do git poderia mudar o conteúdo (autocrlf, filtros).
-    ambiente = {**os.environ, "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
+    ambiente |= {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_TERMINAL_PROMPT": "0"}
 
     def git(*argumentos: str) -> str:
         resultado = subprocess.run(

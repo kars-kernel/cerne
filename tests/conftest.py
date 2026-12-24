@@ -1,3 +1,4 @@
+import os
 import subprocess
 from collections.abc import Callable
 from functools import partial
@@ -42,6 +43,13 @@ def compilar_em(
         [compilador, *OPCOES_CORPUS, *opcoes, "-o", str(saida), str(arquivo_c)], check=True
     )
     return saida
+
+
+@pytest.fixture(autouse=True)
+def sem_variaveis_do_git(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Rodados por um hook, os testes que usam git agiriam no repositório do hook."""
+    for nome in [nome for nome in os.environ if nome.startswith("GIT_")]:
+        monkeypatch.delenv(nome)
 
 
 @pytest.fixture
