@@ -56,7 +56,9 @@ def _nota_tlsh(a: str, b: str) -> float:
 
 
 def _jaccard(a: frozenset[bytes], b: frozenset[bytes]) -> float:
-    return len(a & b) / len(a | b)
+    # Montar a | b gastaria, em arquivos grandes, tanta memória quanto a e b juntos.
+    comum = len(a & b)
+    return comum / (len(a) + len(b) - comum)
 
 
 def ngramas_de_bytes(n: int) -> Tecnica:
