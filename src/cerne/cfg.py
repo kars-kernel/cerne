@@ -17,7 +17,7 @@ from capstone.x86 import (
 )
 
 from cerne.elf import Binario, Funcao
-from cerne.instrucoes import desmontar
+from cerne.instrucoes import desmontar, e_nop
 
 # Acima disto a contagem exata separaria blocos por detalhe, não por forma.
 LIMITE_DO_ROTULO = 3
@@ -50,9 +50,11 @@ def construir_grafo(binario: Binario, funcao: Funcao) -> Grafo:
     inicios &= enderecos
 
     blocos: dict[int, Bloco] = {}
+    so_de_nop = set()
     saltos_indiretos = 0
-    inicio, chamadas = funcao.endereco, 0
+    inicio, chamadas, ha_codigo = funcao.endereco, 0, False
     for instrucao in instrucoes:
+        ha_codigo = ha_codigo or not e_nop(instrucao)
         chamadas += instrucao.group(X86_GRP_CALL)
         seguinte = instrucao.address + instrucao.size
         if not _encerra_bloco(instrucao) and seguinte in enderecos and seguinte not in inicios:
@@ -62,8 +64,33 @@ def construir_grafo(binario: Binario, funcao: Funcao) -> Grafo:
         if not _interrompe_o_fluxo(instrucao):
             sucessores.add(seguinte)
         blocos[inicio] = Bloco(tuple(sorted(sucessores & inicios)), chamadas)
-        inicio, chamadas = seguinte, 0
-    return Grafo(blocos, saltos_indiretos)
+        if not ha_codigo:
+            so_de_nop.add(inicio)
+        inicio, chamadas, ha_codigo = seguinte, 0, False
+    return Grafo(_sem_blocos_de_nop(blocos, so_de_nop), saltos_indiretos)
+
+
+def _sem_blocos_de_nop(blocos: dict[int, Bloco], so_de_nop: set[int]) -> dict[int, Bloco]:
+    """Remove o preenchimento, ligando quem chegava nele ao bloco seguinte.
+
+    Sem isso, os NOPs que o compilador põe entre um `jmp` e um laço alinhado viram um bloco
+    que ninguém executa com uma aresta para o laço.
+    """
+    destino: dict[int, int] = {}
+    # Um bloco só de NOP não salta: seu sucessor é sempre o endereço seguinte. Por isso não
+    # há ciclo entre eles, e de trás para a frente o destino do sucessor já está resolvido.
+    for inicio in sorted(so_de_nop, reverse=True):
+        if blocos[inicio].sucessores:
+            [seguinte] = blocos[inicio].sucessores
+            destino[inicio] = destino.get(seguinte, seguinte)
+    return {
+        inicio: Bloco(
+            tuple(sorted({destino.get(sucessor, sucessor) for sucessor in bloco.sucessores})),
+            bloco.chamadas,
+        )
+        for inicio, bloco in blocos.items()
+        if inicio not in destino
+    }
 
 
 def _e_salto(instrucao: CsInsn) -> bool:

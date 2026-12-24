@@ -96,14 +96,14 @@ def test_funcoes_acha_o_par_certo_sem_simbolos(
     a = compilar("-O2", fonte=FONTE_COM_LACOS, nome="a.so")
     b = compilar("-O2", "-ffunction-sections", "-falign-functions=64", fonte=FONTE_COM_LACOS)
     argumentos = [str(sem_simbolos(a)), str(sem_simbolos(b))]
-    assert main(["funcoes", *argumentos, "--json", "--min-blocos", "4"]) == 0
+    assert main(["funcoes", *argumentos, "--json", "--min-blocos", "3"]) == 0
 
     saida = json.loads(capsys.readouterr().out)
     nomes_a = {hex(f.endereco): nome for f, nome in simbolos_de_funcao(a).items()}
     nomes_b = {hex(f.endereco): nome for f, nome in simbolos_de_funcao(b).items()}
     assert {nomes_a[item["endereco"]] for item in saida["funcoes"]} == {"conta", "mdc", "busca"}
     for item in saida["funcoes"]:
-        assert item["blocos"] >= 4
+        assert item["blocos"] >= 3
         for tecnica in ("instrucoes", "cfg"):
             assert nomes_b[item[tecnica]["endereco"]] == nomes_a[item["endereco"]]
             assert item[tecnica]["nota"] == 1.0

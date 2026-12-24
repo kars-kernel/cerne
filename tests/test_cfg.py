@@ -116,6 +116,50 @@ def test_ud2_e_hlt_nao_continuam_no_bloco_seguinte(codigo: str) -> None:
     assert blocos[0x1002].sucessores == ()
 
 
+def forma(codigo: str) -> dict[int, tuple[tuple[int, ...], int]]:
+    """O grafo com os blocos numerados em ordem, para comparar códigos de tamanhos diferentes."""
+    blocos = grafo_de(codigo).blocos
+    numero = {inicio: i for i, inicio in enumerate(sorted(blocos))}
+    return {
+        numero[inicio]: (tuple(numero[s] for s in bloco.sucessores), bloco.chamadas)
+        for inicio, bloco in blocos.items()
+    }
+
+
+@pytest.mark.parametrize(
+    ("sem_nop", "com_nop"),
+    [
+        # xor; jmp condição; [preenchimento]; laço: add; condição: cmp; jl laço; ret
+        (
+            "31 c0 eb 03 83 c0 01 39 f8 7c f9 c3",
+            "31 c0 eb 08 0f 1f 44 00 00 83 c0 01 39 f8 7c f9 c3",
+        ),
+        # je fim; [nop alcançado por quem não salta]; fim: ret
+        ("74 00 c3", "74 02 66 90 c3"),
+        # [nop na entrada]; laço: add; jmp laço
+        ("83 c0 01 eb fb", "90 83 c0 01 eb fb"),
+        # jne b; [a: nop]; [b: nop]; c: ret; jmp c
+        ("75 00 c3 eb fd", "75 01 90 90 c3 eb fd"),
+    ],
+)
+def test_bloco_so_de_nop_nao_muda_o_grafo(sem_nop: str, com_nop: str) -> None:
+    assert forma(sem_nop) == forma(com_nop)
+
+
+@pytest.mark.parametrize(
+    ("codigo", "esperado"),
+    [
+        ("90 eb fd", {0: ((0,), 0)}),  # nop; jmp para o nop: laço vazio
+        ("90 66 90", {0: ((), 0)}),  # função inteira de nop
+        ("74 01 c3 90", {0: ((1, 2), 0), 1: ((), 0), 2: ((), 0)}),  # nop no fim, sem sucessor
+    ],
+)
+def test_nop_em_ciclo_ou_sem_sucessor_continua_no_grafo(
+    codigo: str, esperado: dict[int, tuple[tuple[int, ...], int]]
+) -> None:
+    assert forma(codigo) == esperado
+
+
 def test_funcao_que_nao_desmonta_tem_grafo_vazio() -> None:
     grafo = grafo_de("ea c3")
     assert grafo == Grafo({}, saltos_indiretos=0)
