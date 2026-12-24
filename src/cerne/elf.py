@@ -270,7 +270,7 @@ def _codificacao_do_cie(cie: _Leitor) -> int:
             cie.ponteiro(personalidade & 0x0F)
         elif letra == "L":
             cie.inteiro(1)  # codificação do LSDA
-        elif letra not in "SB":
+        elif letra != "S":  # "S" marca tratador de sinal e não traz dados
             raise ErroElf(".eh_frame com aumento de CIE desconhecido")
     if codificacao & 0xF0 not in (ABSOLUTO, RELATIVO_AO_CAMPO):
         raise ErroElf(f".eh_frame com codificação de ponteiro não suportada: {codificacao:#x}")

@@ -253,6 +253,7 @@ def funcoes_de(carregar_bytes: CarregarBytes, eh_frame: bytes) -> tuple[Funcao, 
 
 EH_FRAME = 0x10000000
 UMA = (Funcao(0x1008, 5),)
+CAMPOS = struct.pack("<QQ", 0x1008, 5)
 
 
 @pytest.mark.parametrize(
@@ -303,14 +304,24 @@ def test_cie_com_outros_campos(carregar_bytes: CarregarBytes, primeiro: bytes) -
     assert funcoes_de(carregar_bytes, primeiro + fde(len(primeiro), campos)) == UMA
 
 
+def test_cie_de_versao_3_tem_registrador_em_leb128(carregar_bytes: CarregarBytes) -> None:
+    primeiro = entrada(bytes(4) + b"\x03zR\0\x01\x78\x90\x00\x01\x04")
+    assert funcoes_de(carregar_bytes, primeiro + fde(len(primeiro), CAMPOS)) == UMA
+
+
+def test_leb128_negativo(carregar_bytes: CarregarBytes) -> None:
+    primeiro = cie(0x19)
+    distancia = 0x1008 - (EH_FRAME + len(primeiro) + 8)
+    septetos = [distancia >> 7 * i & 0x7F for i in range(5)]
+    campos = bytes([*(s | 0x80 for s in septetos[:4]), septetos[4], 5])
+    assert funcoes_de(carregar_bytes, primeiro + fde(len(primeiro), campos)) == UMA
+
+
 def test_cada_fde_usa_o_seu_cie(carregar_bytes: CarregarBytes) -> None:
     dois = cie(0x04) + cie(0x03)
     um = fde(len(dois), struct.pack("<QQ", 0x1008, 5))
     outro = fde(len(dois + um), struct.pack("<II", 0x1010, 6), posicao_do_cie=len(cie(0x04)))
     assert funcoes_de(carregar_bytes, dois + um + outro + bytes(4)) == (*UMA, Funcao(0x1010, 6))
-
-
-CAMPOS = struct.pack("<QQ", 0x1008, 5)
 
 
 @pytest.mark.parametrize(
@@ -330,7 +341,9 @@ CAMPOS = struct.pack("<QQ", 0x1008, 5)
         (cie(sigla=b"eh"), "aumento"),
         (b"\xff" * 4 + struct.pack("<Q", 20) + bytes(20), "64 bits"),
         (cie() + fde(len(cie()), CAMPOS[:-1]), "fim"),
+        (cie() + fde(len(cie()), CAMPOS[:-1]) + cie(), "fim"),
         (cie() + b"\x10\0\0\0" + bytes(15), "fim"),
+        (entrada(bytes(4) + b"\x04zR\0\x01\x78\x10\x01\x04"), "versão 4"),
         (cie() + b"\0\0", "fim"),
         (entrada(b"\0\0"), "fim"),
         (entrada(bytes(4) + b"\x01zR"), "fim"),
