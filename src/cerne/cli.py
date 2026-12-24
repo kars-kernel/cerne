@@ -18,7 +18,7 @@ ARQUIVO_INVALIDO = 2
 TECNICAS_POR_FUNCAO = ("instrucoes", "cfg")
 # Comparar todas as funções custa (funções de B) x (instruções das escolhidas de A), mais um
 # custo por par que equivale a cerca de 20 instruções. No pior caso medido, este teto dá
-# poucos minutos; sem ele, dois arquivos forjados levariam horas.
+# sete minutos; sem ele, dois arquivos forjados levariam horas.
 TRABALHO_MAXIMO = 2_000_000_000
 CUSTO_FIXO_DO_PAR = 20
 
