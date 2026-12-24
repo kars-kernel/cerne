@@ -3,7 +3,7 @@ IMAGEM := cerne-corpus
 EXPERIMENTO := $(CURDIR)/experimento
 CORPUS := $(EXPERIMENTO)/corpus
 
-.PHONY: test lint imagem corpus verificar
+.PHONY: test lint imagem corpus verificar ajuste experimento
 
 test:
 	$(UV) pytest
@@ -32,3 +32,11 @@ corpus: imagem
 
 verificar:
 	$(UV) python experimento/verificar.py
+
+ajuste:
+	$(UV) python experimento/medir.py ajuste
+
+# Usa os limiares congelados pela etiqueta; `make ajuste` só os recalcula.
+experimento:
+	$(UV) python experimento/medir.py teste
+	$(UV) python experimento/analisar.py

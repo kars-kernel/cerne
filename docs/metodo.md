@@ -203,3 +203,22 @@ abaixo. As seções anteriores ficam como estavam; onde houver conflito, vale es
   desempenho.
 - As partes `.cold`, que o gcc separa do corpo da função, têm FDE próprio e contam como funções
   separadas.
+
+### Como as regras foram programadas
+
+Decisões de detalhe, também tomadas antes de rodar `make ajuste`:
+
+- O limiar olha os pares negativos das 29 variantes, incluindo o controle, cujos negativos comparam a
+  base de P com a base de Q.
+- As médias entre famílias são calculadas com frações exatas, para que o arredondamento não desfaça um
+  empate.
+- As candidatas ao primeiro lugar são sempre as 12 do teste. Uma candidata sem nota não concorre.
+- Falsos positivos são contados em pares: 12 bases contra 11 outros programas dão 132 por variante.
+- "As de NOP", em H5, é a família `preenchimento` inteira, com `alinhamento`.
+- O intervalo é de 95%, por percentis de 10.000 reamostragens com semente fixa. Quando todos os
+  programas dão o mesmo resultado, a reamostragem não tem o que variar e o intervalo tem largura zero.
+  Isso não é certeza: 12 acertos em 12 ainda são compatíveis com uma taxa real de 78% (limite unilateral
+  de 95%, 0,05 elevado a 1/12).
+- `analisar.py` para se a recompilação idêntica não tiver nota máxima em toda técnica ou se, com os
+  nomes dos programas embaralhados, o primeiro lugar passar de 1/12 mais 0,02.
+- `medir.py teste` recusa rodar se `limiares.toml` não for o da etiqueta `limiares-congelados`.
