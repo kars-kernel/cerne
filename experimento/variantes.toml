@@ -192,9 +192,10 @@ base = "gcc-O2"
 compilador = "gcc"
 opcoes = ["-O2", "-fno-inline"]
 
+# Família própria: em 11 dos 23 projetos há um só arquivo, e o LTO não tem o que juntar.
 [[variante]]
 nome = "lto"
-familia = "inlining"
+familia = "ligacao"
 base = "gcc-O2"
 compilador = "gcc"
 opcoes = ["-O2", "-flto"]
