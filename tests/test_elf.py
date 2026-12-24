@@ -2,6 +2,7 @@ import contextlib
 import io
 import os
 import resource
+import signal
 import struct
 import subprocess
 import sys
@@ -137,7 +138,7 @@ def test_arquivo_que_nao_e_elf(carregar_bytes: CarregarBytes, dados: bytes) -> N
         (E_SHOFF, struct.pack("<Q", 0), "tabela de seções"),
         (E_SHOFF, struct.pack("<Q", 2**64 - 1), "tabela de seções"),
         (E_SHENTSIZE, struct.pack("<H", 0), "tabela de seções"),
-        (E_SHNUM, struct.pack("<H", 0xFEFF), "tabela de seções"),
+        (E_SHNUM, struct.pack("<H", 0xFF), "tabela de seções"),
         (E_SHSTRNDX, struct.pack("<H", 0xFEFF), "tabela de seções"),
     ],
 )
@@ -387,6 +388,22 @@ def test_leb128_de_megabytes_nao_prende_a_cpu(tmp_path: Path) -> None:
     assert "LEB128" in carregar_com_limites(caminho, megabytes=300, segundos=10)
 
 
+@pytest.mark.parametrize("endereco", [2**63 - 32, 2**63, 2**64 - 1])
+def test_texto_acima_de_63_bits(carregar_bytes: CarregarBytes, endereco: int) -> None:
+    # jmp para si mesmo: o capstone daria o alvo como número negativo.
+    dados = elf_forjado(b"\xeb\xfe" * 32, b"", endereco=endereco)
+    with pytest.raises(ErroElf, match="63 bits"):
+        carregar_bytes(dados)
+
+
+def test_teto_de_secoes(carregar_bytes: CarregarBytes) -> None:
+    fixas = 4
+    no_limite = elf.SECOES_MAXIMAS - fixas
+    carregar_bytes(elf_forjado(b"\xc3", b"", extras=no_limite))
+    with pytest.raises(ErroElf, match="seções"):
+        carregar_bytes(elf_forjado(b"\xc3", b"", extras=no_limite + 1))
+
+
 def test_truncado_em_qualquer_ponto_nunca_vaza_excecao(
     valido: bytearray, carregar_bytes: CarregarBytes
 ) -> None:
@@ -394,6 +411,16 @@ def test_truncado_em_qualquer_ponto_nunca_vaza_excecao(
     for corte in [*range(0, 256), *range(256, len(valido), 97), len(valido) - 1]:
         with pytest.raises(ErroElf):
             carregar_bytes(valido[:corte])
+
+
+def test_byte_corrompido_no_cabecalho_nunca_vaza_excecao(carregar_bytes: CarregarBytes) -> None:
+    valido = elf_forjado(b"\xc3", b"")
+    for posicao in range(64):
+        for valor in range(256):
+            copia = bytearray(valido)
+            copia[posicao] = valor
+            with contextlib.suppress(ErroElf):
+                carregar_bytes(copia)
 
 
 def test_byte_corrompido_no_eh_frame_nunca_vaza_excecao(
@@ -428,9 +455,28 @@ def test_arquivo_inexistente(tmp_path: Path) -> None:
         carregar(tmp_path / "nada")
 
 
-def test_fifo_e_diretorio_sao_recusados_sem_bloquear(tmp_path: Path) -> None:
+def test_fifo_dispositivo_e_diretorio_sao_recusados_sem_bloquear(tmp_path: Path) -> None:
     fifo = tmp_path / "fifo"
     os.mkfifo(fifo)
-    for caminho in (fifo, tmp_path):
+    for caminho in (fifo, Path("/dev/zero")):
         with pytest.raises(ErroElf, match="arquivo comum"):
             carregar(caminho)
+    with pytest.raises(ErroElf, match="não foi possível ler"):
+        carregar(tmp_path)
+
+
+def test_arquivo_trocado_por_fifo_depois_da_checagem_nao_bloqueia(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo)
+    comum = tmp_path / "comum"
+    comum.touch()
+    # Quem consulta o caminho antes de abri-lo vê um arquivo comum.
+    monkeypatch.setattr(Path, "stat", lambda *_, **__: os.stat(comum))
+    signal.alarm(5)
+    try:
+        with pytest.raises(ErroElf, match="arquivo comum"):
+            carregar(fifo)
+    finally:
+        signal.alarm(0)

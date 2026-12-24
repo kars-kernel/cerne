@@ -4,18 +4,22 @@ As fronteiras vêm do .eh_frame, que o strip não remove, e não da tabela de s�
 """
 
 import io
+import os
 import stat
 import struct
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
 
+from elftools.common.exceptions import ELFError
 from elftools.elf.elffile import ELFFile
 
-# O arquivo analisado não é confiável.
+# O arquivo analisado não é confiável. O maior .text entre todas as variantes do corpus tem
+# 1.237.523 bytes (brotli em gcc -O0), e nenhum binário do corpus passa de 22 seções.
 TAMANHO_MAXIMO_ARQUIVO = 64 * 1024 * 1024
-TAMANHO_MAXIMO_TEXTO = 16 * 1024 * 1024
+TAMANHO_MAXIMO_TEXTO = 2 * 1024 * 1024
 TAMANHO_MAXIMO_EH_FRAME = 2 * 1024 * 1024
+SECOES_MAXIMAS = 256
 
 SHT_NOBITS = 8
 SHF_EXECINSTR = 0x4
@@ -79,6 +83,9 @@ def carregar(caminho: Path) -> Binario:
     if texto is None:
         raise ErroElf("o arquivo não tem seção .text")
     conteudo = _conteudo(dados, texto, TAMANHO_MAXIMO_TEXTO)
+    # O capstone dá o alvo de um salto como inteiro com sinal; acima disso ele sairia negativo.
+    if texto.endereco + texto.tamanho > 2**63:
+        raise ErroElf(".text em endereço acima de 63 bits")
     eh_frame = _procurar(secoes, b".eh_frame")
     if eh_frame is None:
         return Binario(conteudo, texto.endereco, ())
@@ -90,10 +97,13 @@ def carregar(caminho: Path) -> Binario:
 
 def _ler_arquivo(caminho: Path) -> bytes:
     try:
-        # Abrir um FIFO bloquearia, e /dev/zero não tem fim.
-        if not stat.S_ISREG(caminho.stat().st_mode):
-            raise ErroElf("não é um arquivo comum")
-        with caminho.open("rb") as arquivo:
+        # Sem O_NONBLOCK, abrir um FIFO bloquearia. A checagem usa o descritor já aberto para
+        # que o caminho não possa ser trocado entre ela e a leitura.
+        with open(
+            caminho, "rb", opener=lambda c, modo: os.open(c, modo | os.O_NONBLOCK)
+        ) as arquivo:
+            if not stat.S_ISREG(os.fstat(arquivo.fileno()).st_mode):
+                raise ErroElf("não é um arquivo comum")
             dados = arquivo.read(TAMANHO_MAXIMO_ARQUIVO + 1)
     except OSError as erro:
         raise ErroElf(f"não foi possível ler o arquivo: {erro.strerror}") from erro
@@ -105,7 +115,7 @@ def _ler_arquivo(caminho: Path) -> bytes:
 def _secoes(dados: bytes) -> list[_Secao]:
     try:
         cabecalho = ELFFile(io.BytesIO(dados)).header
-    except Exception as erro:
+    except ELFError as erro:
         raise ErroElf("não é um ELF válido") from erro
     identificacao = cabecalho["e_ident"]
     if (identificacao["EI_CLASS"], identificacao["EI_DATA"], cabecalho["e_machine"]) != (
@@ -120,6 +130,8 @@ def _secoes(dados: bytes) -> list[_Secao]:
     # A tabela é lida aqui e não com ELFFile.iter_sections(), que interpreta o conteúdo de
     # cada seção: uma tabela de hash forjada, que nem interessa, consumiria toda a memória.
     inicio, quantidade = cabecalho["e_shoff"], cabecalho["e_shnum"]
+    if quantidade > SECOES_MAXIMAS:
+        raise ErroElf(f"mais de {SECOES_MAXIMAS} seções")
     fim = inicio + quantidade * CABECALHO_DE_SECAO.size
     if (
         inicio == 0
