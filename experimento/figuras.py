@@ -13,6 +13,7 @@ from matplotlib.lines import Line2D
 # Sem isto o SVG traria identificadores aleatórios e mudaria a cada execução.
 mpl.rcParams["svg.hashsalt"] = "cerne"
 
+TRACEJADO = (4, 2.7)
 AZUIS = ["#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"]
 
 
@@ -113,25 +114,17 @@ def dose(doses: list[Dose], pasta: Path) -> None:
     """Nota contra a quantidade de NOPs na entrada de cada função, uma técnica por painel."""
     for tema in TEMAS:
         figura = Figure(figsize=(9.5, 3.6), layout="constrained")
-        eixos = figura.subplots(1, len(doses), sharey=True, squeeze=False)[0]
+        eixos = figura.subplots(
+            1, len(doses), sharey=True, squeeze=False, gridspec_kw={"wspace": 0.08}
+        )[0]
         for eixo, (tecnica, limiar, curvas) in zip(eixos, doses, strict=True):
             quantidades = sorted(next(iter(curvas.values())))
             notas = np.array([[curva[q] for q in quantidades] for curva in curvas.values()])
             eixo.plot(quantidades, notas.T, color=tema.programa, linewidth=0.8)
             eixo.plot(quantidades, np.median(notas, axis=0), color=tema.serie, linewidth=2)
-            eixo.axhline(limiar, color=tema.secundario, linewidth=1.5, dashes=(4, 2.7), zorder=1.5)
-            eixo.annotate(
-                f"limiar {_decimal(limiar)}",
-                (1, limiar),
-                xycoords=("axes fraction", "data"),
-                xytext=(0, 3),
-                textcoords="offset points",
-                color=tema.secundario,
-                ha="right",
-                size=8,
-                bbox={"facecolor": tema.fundo, "edgecolor": "none", "pad": 1},
-            )
+            eixo.axhline(limiar, color=tema.secundario, linewidth=1.5, dashes=TRACEJADO, zorder=1.5)
             eixo.set_title(tecnica, color=tema.texto, size=10, loc="left")
+            eixo.set_title(f"limiar {_decimal(limiar)}", color=tema.secundario, size=9, loc="right")
             eixo.set_xscale("log", base=2)
             eixo.set_xticks(quantidades, [str(q) for q in quantidades])
             eixo.set_ylim(0, 1.02)
@@ -144,10 +137,14 @@ def dose(doses: list[Dose], pasta: Path) -> None:
         eixos[0].set_ylabel("nota", color=tema.secundario, size=9)
         figura.supxlabel("NOPs na entrada de cada função", color=tema.secundario, size=9)
         figura.legend(
-            [Line2D([], [], color=tema.serie, lw=2), Line2D([], [], color=tema.programa, lw=0.8)],
-            ["mediana", "cada programa"],
+            [
+                Line2D([], [], color=tema.serie, lw=2),
+                Line2D([], [], color=tema.programa, lw=0.8),
+                Line2D([], [], color=tema.secundario, lw=1.5, dashes=TRACEJADO),
+            ],
+            ["mediana", "cada programa", "limiar"],
             loc="outside upper right",
-            ncols=2,
+            ncols=3,
             frameon=False,
             labelcolor=tema.secundario,
             fontsize=9,

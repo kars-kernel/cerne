@@ -1,6 +1,7 @@
 """Transforma resultados/medidas.csv em tabelas, na decisão das hipóteses e nas figuras."""
 
 import csv
+import math
 import sys
 from collections import defaultdict
 from collections.abc import Callable
@@ -12,6 +13,8 @@ import numpy as np
 import figuras
 from medir import (
     RESULTADOS,
+    SEM_PARAMETRO,
+    TAMANHO,
     ErroMedida,
     Escolha,
     Medida,
@@ -235,6 +238,15 @@ def linha_da_celula(celula: Celula) -> list[object]:
     ]
 
 
+def linhas_do_tamanho(medidas: list[Medida]) -> list[list[object]]:
+    """Primeiro lugar de quem só olha o tamanho do .text, por variante e na soma de H5."""
+    # Limiar infinito: esta referência não foi ajustada e só vale para o primeiro lugar.
+    celulas = resumir(medidas, {TAMANHO: Escolha(SEM_PARAMETRO, math.inf)})
+    somas = [(c.variante, [int(p.primeiro) for p in c.validos]) for c in celulas if c.validos]
+    somas.append(("soma de H5", somar_por_programa(celulas, TAMANHO, lambda p: p.primeiro)))
+    return [[nome, sum(acertos), *intervalo(acertos)] for nome, acertos in somas]
+
+
 def linha_do_total(celulas: list[Celula], tecnica: str) -> list[object]:
     somadas = [
         c for c in celulas if c.tecnica == tecnica and c.familia not in FAMILIAS_FORA_DA_SOMA
@@ -309,6 +321,11 @@ def main() -> int:
         ["tecnica", "pares_positivos", *reconhecidos]
         + ["falsos_positivos", "negativos", *primeiro_lugar],
         [linha_do_total(celulas, tecnica) for tecnica in limiares],
+    )
+    _gravar(
+        RESULTADOS / "so_tamanho.csv",
+        ["variante", *primeiro_lugar],
+        linhas_do_tamanho(ler_medidas(RESULTADOS / "tamanho.csv")),
     )
     _gravar(
         RESULTADOS / "hipoteses.csv",

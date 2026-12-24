@@ -161,6 +161,17 @@ def test_soma_por_programa_ignora_mutacao_nula() -> None:
     assert analisar.somar_por_programa(celulas, "bytes", lambda p: p.reconhecido) == [2, 0]
 
 
+def test_primeiro_lugar_so_pelo_tamanho() -> None:
+    medidas = [
+        *grupo({"a": 1.0, "b": 1.0}, familia="controle", variante="c", nulas=("a", "b")),
+        *grupo({"a": 0.9, "b": 0.05}, familia="ordem", variante="v1"),
+        *grupo({"a": 0.9, "b": 0.8}, variante="v2"),
+    ]
+    medidas = [m._replace(tecnica="tamanho") for m in medidas]
+    linhas = analisar.linhas_do_tamanho(medidas)
+    assert [linha[:2] for linha in linhas] == [["v1", 1], ["v2", 2], ["soma de H5", 2]]
+
+
 def test_linha_da_tabela() -> None:
     medidas = grupo({"a": 0.9, "b": 0.2, "c": 1.0}, 0.3, nulas=("c",))
     [celula] = analisar.resumir(medidas, LIMIARES)

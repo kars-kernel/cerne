@@ -50,6 +50,15 @@ CANDIDATAS: dict[str, dict[int, Tecnica]] = {
     "instrucoes-sem-nop": {n: ngramas_de_instrucoes(n, com_nop=False) for n in (3, 4, 5)},
     "cfg": {rodadas: rotulos_de_cfg(rodadas) for rodadas in (1, 2, 3)},
 }
+# Não é técnica: diz quanto do primeiro lugar sai só de os programas terem tamanhos diferentes.
+TAMANHO = "tamanho"
+REFERENCIA = {
+    TAMANHO: {
+        SEM_PARAMETRO: Tecnica(
+            lambda binario: len(binario.texto), lambda a, b: min(a, b) / max(a, b)
+        )
+    }
+}
 # As duas versões precisam do mesmo n para que a diferença entre elas seja só o NOP.
 PARAMETRO_COPIADO = {"instrucoes-sem-nop": "instrucoes"}
 
@@ -98,7 +107,7 @@ def medir(
     ler: Leitor = ler_do_corpus,
 ) -> list[Medida]:
     """Notas da base de cada projeto contra a mesma variante de todos os projetos."""
-    tecnica = CANDIDATAS[nome][parametro]
+    tecnica = (CANDIDATAS | REFERENCIA)[nome][parametro]
 
     def extrair(variante: str) -> dict[str, tuple[bytes, object]]:
         binarios = {projeto: ler(projeto, variante) for projeto in projetos}
@@ -256,6 +265,7 @@ def testar(projetos: list[str]) -> None:
     configuracoes = [(nome, escolha.parametro) for nome, escolha in ler_limiares().items()]
     medidas = medir_tudo(configuracoes, projetos)
     gravar_medidas(RESULTADOS / "medidas.csv", medidas)
+    gravar_medidas(RESULTADOS / "tamanho.csv", medir_tudo([(TAMANHO, SEM_PARAMETRO)], projetos))
     print(f"{len(medidas)} notas em {RESULTADOS / 'medidas.csv'}")
 
 

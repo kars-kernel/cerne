@@ -96,6 +96,12 @@ def test_mede_todos_os_pares_contra_a_base_da_variante() -> None:
     assert (par.nota, par.nula) == (esperada, False)
 
 
+def test_referencia_de_tamanho() -> None:
+    medidas = medir.medir(medir.TAMANHO, 0, ["a"], VARIANTES, corpus_sintetico)
+    # Cada uma das quatro funções de 201 bytes ganha um NOP.
+    assert [m.nota for m in medidas] == [1.0, 201 / 202]
+
+
 def test_tecnica_que_nao_se_aplica_fica_sem_nota() -> None:
     def sem_funcoes(projeto: str, variante: str) -> Binario:
         return Binario(corpus_sintetico(projeto, variante).texto, 0, ())
