@@ -3,14 +3,14 @@
 import hashlib
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import ppdeep
 
 from cerne import ssdeep
 from cerne.cfg import construir_grafo, rotulos
-from cerne.elf import Binario
+from cerne.elf import Binario, Funcao
 from cerne.instrucoes import ngramas
 
 try:
@@ -69,7 +69,11 @@ def ngramas_de_bytes(n: int) -> Tecnica:
 
 def jaccard_ponderado(a: Counter[Any], b: Counter[Any]) -> float:
     """Jaccard de multiconjuntos: soma dos mínimos sobre soma dos máximos."""
-    return (a & b).total() / (a | b).total()
+    # Percorrer só o menor e obter a união por |a| + |b| - |a e b| evita montar dois
+    # Counter novos por par, o que pesa ao comparar todas as funções entre si.
+    menor, maior = sorted((a, b), key=len)
+    comum = sum(min(vezes, maior[item]) for item, vezes in menor.items() if item in maior)
+    return comum / (a.total() + b.total() - comum)
 
 
 def ngramas_de_instrucoes(n: int, *, com_nop: bool) -> Tecnica:
@@ -98,3 +102,30 @@ TECNICAS = {
 }
 if tlsh is not None:
     TECNICAS["tlsh"] = Tecnica(_tlsh, _nota_tlsh)
+
+
+def mais_parecidas(tecnica: Tecnica, a: Binario, b: Binario) -> list[tuple[list[Funcao], float]]:
+    """Para cada função de `a`, as funções de `b` com a maior nota e essa nota.
+
+    Vem mais de uma quando há empate, e nenhuma quando nada em `b` se parece com a função.
+    """
+    candidatas = [(funcao, _extrair_de_uma(tecnica, b, funcao)) for funcao in b.funcoes]
+    resultado = []
+    for funcao in a.funcoes:
+        alvo = _extrair_de_uma(tecnica, a, funcao)
+        melhores: list[Funcao] = []
+        maior = 0.0
+        for candidata, extraida in candidatas:
+            if alvo is None or extraida is None:
+                continue
+            nota = tecnica.comparar(alvo, extraida)
+            if nota > maior:
+                melhores, maior = [candidata], nota
+            elif nota == maior > 0:
+                melhores.append(candidata)
+        resultado.append((melhores, maior))
+    return resultado
+
+
+def _extrair_de_uma(tecnica: Tecnica, binario: Binario, funcao: Funcao) -> Any:
+    return tecnica.extrair(replace(binario, funcoes=(funcao,)))

@@ -13,6 +13,9 @@ dependencies = ["capstone==5.0.9", "ppdeep==20260221", "pyelftools==0.33"]
 [project.optional-dependencies]
 experimento = ["matplotlib", "numpy", "py-tlsh==5.0.0"]
 
+[project.scripts]
+cerne = "cerne.cli:main"
+
 [dependency-groups]
 dev = ["mypy", "pytest", "ruff"]
 

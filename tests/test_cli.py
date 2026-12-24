@@ -1,0 +1,168 @@
+import json
+import re
+from collections.abc import Callable
+from pathlib import Path
+
+import pytest
+
+from cerne import cli, tecnicas
+from cerne.cli import main
+from cerne.elf import Binario, Funcao, carregar
+from cerne.tecnicas import TECNICAS, mais_parecidas
+from conftest import Compilar
+from verificar import simbolos_de_funcao
+
+FONTE_COM_LACOS = """
+int conta(const char *s, char c) {
+    int n = 0;
+    for (; *s; s++) if (*s == c) n++;
+    return n;
+}
+
+unsigned mdc(unsigned a, unsigned b) {
+    while (b) { unsigned t = a % b; a = b; b = t; }
+    return a ? a : 1;
+}
+
+int busca(const int *v, int n, int x) {
+    int lo = 0, hi = n - 1;
+    while (lo <= hi) {
+        int m = lo + (hi - lo) / 2;
+        if (v[m] == x) return m;
+        if (v[m] < x) lo = m + 1; else hi = m - 1;
+    }
+    return -1;
+}
+
+int soma(int a, int b) { return a + b; }
+"""
+
+
+@pytest.fixture
+def par(compilar: Compilar, sem_simbolos: Callable[[Path], Path]) -> tuple[str, str]:
+    """O mesmo programa com e sem otimização de espaço, os dois sem símbolos."""
+    a = sem_simbolos(compilar("-O2", fonte=FONTE_COM_LACOS, nome="a.so"))
+    b = sem_simbolos(compilar("-Os", fonte=FONTE_COM_LACOS, nome="b.so"))
+    return str(a), str(b)
+
+
+def test_comparar_lista_todas_as_tecnicas(
+    par: tuple[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["comparar", *par]) == 0
+    linhas = capsys.readouterr().out.splitlines()
+    assert linhas[0].split() == ["tecnica", "nota"]
+    assert [linha.split()[0] for linha in linhas[1:]] == list(TECNICAS)
+    assert linhas[1].split() == ["sha256", "0,00"]
+
+
+def test_comparar_json_traz_as_mesmas_notas_da_biblioteca(
+    par: tuple[str, str], capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["comparar", *par, "--json"]) == 0
+    saida = json.loads(capsys.readouterr().out)
+    a, b = (carregar(Path(caminho)) for caminho in par)
+    assert saida["versao"] == 1
+    assert saida["arquivos"] == list(par)
+    assert saida["notas"] == {nome: tecnica.nota(a, b) for nome, tecnica in TECNICAS.items()}
+
+
+def test_comparar_uma_tecnica(par: tuple[str, str], capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["comparar", par[0], par[0], "--tecnica", "cfg", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["notas"] == {"cfg": 1.0}
+
+
+def test_binario_sem_eh_frame_gera_aviso_e_nota_nao_aplicavel(
+    compilar: Compilar, capsys: pytest.CaptureFixture[str]
+) -> None:
+    caminho = str(compilar("-O2", "-fno-asynchronous-unwind-tables"))
+    assert main(["comparar", caminho, caminho, "--tecnica", "cfg"]) == 0
+    saida = capsys.readouterr()
+    assert saida.out.splitlines()[1].split() == ["cfg", "-"]
+    assert ".eh_frame" in saida.err
+
+
+def test_sem_tlsh_instalado_ha_aviso(
+    par: tuple[str, str], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delitem(TECNICAS, "tlsh")
+    assert main(["comparar", *par]) == 0
+    assert "tlsh" in capsys.readouterr().err
+
+
+def test_funcoes_acha_o_par_certo_sem_simbolos(
+    compilar: Compilar, sem_simbolos: Callable[[Path], Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    a = compilar("-O2", fonte=FONTE_COM_LACOS, nome="a.so")
+    b = compilar("-O2", "-ffunction-sections", "-falign-functions=64", fonte=FONTE_COM_LACOS)
+    argumentos = [str(sem_simbolos(a)), str(sem_simbolos(b))]
+    assert main(["funcoes", *argumentos, "--json", "--min-blocos", "4"]) == 0
+
+    saida = json.loads(capsys.readouterr().out)
+    nomes_a = {hex(f.endereco): nome for f, nome in simbolos_de_funcao(a).items()}
+    nomes_b = {hex(f.endereco): nome for f, nome in simbolos_de_funcao(b).items()}
+    assert {nomes_a[item["endereco"]] for item in saida["funcoes"]} == {"conta", "mdc", "busca"}
+    for item in saida["funcoes"]:
+        assert item["blocos"] >= 4
+        for tecnica in ("instrucoes", "cfg"):
+            assert nomes_b[item[tecnica]["endereco"]] == nomes_a[item["endereco"]]
+            assert item[tecnica]["nota"] == 1.0
+
+
+def test_funcoes_em_texto(par: tuple[str, str], capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["funcoes", *par, "--min-blocos", "1"]) == 0
+    linhas = capsys.readouterr().out.splitlines()
+    assert linhas[0].split() == ["funcao", "blocos", "instrucoes", "cfg"]
+    assert len(linhas) == 1 + 4
+
+
+def test_funcoes_sem_eh_frame_e_erro(
+    compilar: Compilar, capsys: pytest.CaptureFixture[str]
+) -> None:
+    caminho = str(compilar("-O2", "-fno-asynchronous-unwind-tables"))
+    assert main(["funcoes", caminho, caminho]) == 2
+    assert ".eh_frame" in capsys.readouterr().err
+
+
+def test_funcoes_recusa_quantidade_de_pares_sem_fim(
+    par: tuple[str, str], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "PARES_MAXIMOS", 15)
+    assert main(["funcoes", *par, "--min-blocos", "1"]) == 2
+    assert "--min-blocos" in capsys.readouterr().err
+
+
+def test_mais_parecidas_informa_empate_e_ausencia() -> None:
+    # push; push; ret   push; push; ret   ret; ret; ret
+    b = Binario(b"\x50\x53\xc3" * 2 + b"\xc3" * 3, 0, (Funcao(0, 3), Funcao(3, 3), Funcao(6, 3)))
+    a = Binario(b"\x51\x52\xc3\xc9\xc9\xc9", 0, (Funcao(0, 3), Funcao(3, 3)))
+    resultado = mais_parecidas(tecnicas.ngramas_de_instrucoes(2, com_nop=True), a, b)
+    assert resultado == [([Funcao(0, 3), Funcao(3, 3)], 1.0), ([], 0.0)]
+
+
+@pytest.mark.parametrize("comando", ["comparar", "funcoes"])
+def test_arquivo_invalido_sai_com_2(
+    par: tuple[str, str], tmp_path: Path, capsys: pytest.CaptureFixture[str], comando: str
+) -> None:
+    ruim = tmp_path / "ruim"
+    ruim.write_bytes(b"\x7fELF lixo")
+    assert main([comando, par[0], str(ruim)]) == 2
+    saida = capsys.readouterr()
+    assert saida.out == ""
+    assert saida.err.startswith("cerne: ") and str(ruim) in saida.err
+
+
+@pytest.mark.parametrize(
+    "argumentos",
+    [[], ["comparar"], ["comparar", "a"], ["comparar", "a", "b", "--tecnica", "x"], ["outro"]],
+)
+def test_uso_incorreto_sai_com_1(argumentos: list[str]) -> None:
+    with pytest.raises(SystemExit) as saida:
+        main(argumentos)
+    assert saida.value.code == 1
+
+
+def test_pacote_nunca_cria_processo() -> None:
+    fontes = Path(cli.__file__).parent.glob("*.py")
+    proibido = re.compile(r"\b(subprocess|os\.(system|popen|exec|spawn|fork))")
+    assert not [fonte.name for fonte in fontes if proibido.search(fonte.read_text())]

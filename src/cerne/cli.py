@@ -1,0 +1,149 @@
+"""Linha de comando: `cerne comparar` e `cerne funcoes`."""
+
+import argparse
+import json
+import sys
+from dataclasses import replace
+from pathlib import Path
+from typing import NoReturn
+
+from cerne.cfg import construir_grafo
+from cerne.elf import Binario, ErroElf, Funcao, carregar
+from cerne.tecnicas import TECNICAS, mais_parecidas
+
+VERSAO_DO_JSON = 1
+USO_INCORRETO = 1
+ARQUIVO_INVALIDO = 2
+TECNICAS_POR_FUNCAO = ("instrucoes", "cfg")
+# O custo é quadrático: dois arquivos forjados com funções minúsculas levariam horas.
+PARES_MAXIMOS = 50_000_000
+
+Pares = dict[str, list[tuple[list[Funcao], float]]]
+
+
+class _Analisador(argparse.ArgumentParser):
+    def error(self, message: str) -> NoReturn:
+        self.print_usage(sys.stderr)
+        # O padrão do argparse é 2, que aqui significa arquivo inválido.
+        self.exit(USO_INCORRETO, f"{self.prog}: {message}\n")
+
+
+def _argumentos(argv: list[str] | None) -> argparse.Namespace:
+    analisador = _Analisador(
+        prog="cerne", description="Compara dois ELF x86-64 sem executá-los nem usar símbolos."
+    )
+    comandos = analisador.add_subparsers(dest="comando", required=True)
+    comparar = comandos.add_parser(
+        "comparar",
+        help="nota de cada técnica para o par de arquivos",
+        description="Nota de 0 a 1 de cada técnica. As escalas são diferentes: 0,5 em uma "
+        "técnica não equivale a 0,5 em outra. Um traço indica que a técnica não se aplica.",
+    )
+    funcoes = comandos.add_parser(
+        "funcoes",
+        help="para cada função de A, a mais parecida em B",
+        description="Para cada função de A, a mais parecida em B segundo cada técnica. "
+        "(+N) indica N outras funções empatadas com a mesma nota.",
+    )
+    for comando in (comparar, funcoes):
+        comando.add_argument("a", type=Path, metavar="A")
+        comando.add_argument("b", type=Path, metavar="B")
+        comando.add_argument("--json", action="store_true", help="saída em JSON")
+    comparar.add_argument("--tecnica", choices=TECNICAS, help="calcula só esta técnica")
+    funcoes.add_argument(
+        "--min-blocos",
+        type=int,
+        default=5,
+        metavar="N",
+        help="ignora funções de A com menos de N blocos básicos (padrão: 5)",
+    )
+    return analisador.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    argumentos = _argumentos(argv)
+    binarios = []
+    for caminho in (argumentos.a, argumentos.b):
+        try:
+            binarios.append(carregar(caminho))
+        except ErroElf as erro:
+            print(f"cerne: {caminho}: {erro}", file=sys.stderr)
+            return ARQUIVO_INVALIDO
+        if not binarios[-1].funcoes:
+            print(
+                f"cerne: aviso: {caminho}: sem funções no .eh_frame; "
+                "as técnicas de instruções e de CFG não se aplicam",
+                file=sys.stderr,
+            )
+    try:
+        if argumentos.comando == "comparar":
+            return _comparar(argumentos, *binarios)
+        return _funcoes(argumentos, *binarios)
+    except ErroElf as erro:
+        print(f"cerne: {erro}", file=sys.stderr)
+        return ARQUIVO_INVALIDO
+
+
+def _comparar(argumentos: argparse.Namespace, a: Binario, b: Binario) -> int:
+    if "tlsh" not in TECNICAS:
+        print("cerne: aviso: tlsh não instalado; vem no extra `experimento`", file=sys.stderr)
+    nomes = [argumentos.tecnica] if argumentos.tecnica else list(TECNICAS)
+    notas = {nome: TECNICAS[nome].nota(a, b) for nome in nomes}
+    if argumentos.json:
+        _imprimir_json(argumentos, {"notas": notas})
+        return 0
+    print(f"{'tecnica':20} nota")
+    for nome, nota in notas.items():
+        print(f"{nome:20} {'-' if nota is None else _decimal(nota)}")
+    return 0
+
+
+def _funcoes(argumentos: argparse.Namespace, a: Binario, b: Binario) -> int:
+    if not a.funcoes or not b.funcoes:
+        return ARQUIVO_INVALIDO
+    blocos = {funcao: len(construir_grafo(a, funcao).blocos) for funcao in a.funcoes}
+    escolhidas = tuple(f for f in a.funcoes if blocos[f] >= argumentos.min_blocos)
+    if len(escolhidas) * len(b.funcoes) > PARES_MAXIMOS:
+        raise ErroElf("pares de funções demais; aumente --min-blocos")
+    pares: Pares = {
+        nome: mais_parecidas(TECNICAS[nome], replace(a, funcoes=escolhidas), b)
+        for nome in TECNICAS_POR_FUNCAO
+    }
+    if argumentos.json:
+        itens = [
+            {
+                "endereco": hex(funcao.endereco),
+                "blocos": blocos[funcao],
+                **{nome: _par_em_json(*pares[nome][i]) for nome in TECNICAS_POR_FUNCAO},
+            }
+            for i, funcao in enumerate(escolhidas)
+        ]
+        _imprimir_json(argumentos, {"funcoes": itens})
+        return 0
+    print(f"{'funcao':12} {'blocos':>6}  {'instrucoes':24} cfg")
+    for i, funcao in enumerate(escolhidas):
+        colunas = [_par_em_texto(*pares[nome][i]) for nome in TECNICAS_POR_FUNCAO]
+        print(f"{funcao.endereco:<#12x} {blocos[funcao]:>6}  {colunas[0]:24} {colunas[1]}")
+    return 0
+
+
+def _par_em_json(melhores: list[Funcao], nota: float) -> dict[str, object] | None:
+    if not melhores:
+        return None
+    return {"endereco": hex(melhores[0].endereco), "nota": nota, "empates": len(melhores) - 1}
+
+
+def _par_em_texto(melhores: list[Funcao], nota: float) -> str:
+    if not melhores:
+        return "-"
+    empates = f" (+{len(melhores) - 1})" if len(melhores) > 1 else ""
+    return f"{melhores[0].endereco:#x} {_decimal(nota)}{empates}"
+
+
+def _imprimir_json(argumentos: argparse.Namespace, conteudo: dict[str, object]) -> None:
+    arquivos = [str(argumentos.a), str(argumentos.b)]
+    print(json.dumps({"versao": VERSAO_DO_JSON, "arquivos": arquivos, **conteudo}, indent=2))
+
+
+def _decimal(nota: float) -> str:
+    return f"{nota:.2f}".replace(".", ",")
