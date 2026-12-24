@@ -92,18 +92,31 @@ def rotulos_de_cfg(rodadas: int) -> Tecnica:
     return Tecnica(extrair, jaccard_ponderado)
 
 
+# Parâmetros escolhidos no ajuste do experimento.
 TECNICAS = {
     "sha256": Tecnica(_sha256, lambda a, b: float(a == b)),
     "ssdeep": Tecnica(_ssdeep, lambda a, b: ssdeep.comparar(a, b) / 100),
     "bytes": ngramas_de_bytes(4),
-    "instrucoes": ngramas_de_instrucoes(4, com_nop=True),
+    "instrucoes": ngramas_de_instrucoes(5, com_nop=True),
     # Descartar NOP deixa a técnica imune à mutação de NOP por construção; por isso esta
     # variante é medida à parte, e não no lugar da anterior.
-    "instrucoes-sem-nop": ngramas_de_instrucoes(4, com_nop=False),
+    "instrucoes-sem-nop": ngramas_de_instrucoes(5, com_nop=False),
     "cfg": rotulos_de_cfg(2),
 }
 if tlsh is not None:
     TECNICAS["tlsh"] = Tecnica(_tlsh, _nota_tlsh)
+
+# Maior nota entre programas diferentes nos 11 projetos de ajuste: os valores de
+# experimento/limiares.toml. Só uma nota maior que o limiar conta como reconhecimento.
+LIMIARES = {
+    "sha256": 0.0,
+    "ssdeep": 0.0,
+    "tlsh": 0.6060606060606061,
+    "bytes": 0.07981803143093466,
+    "instrucoes": 0.0669404973357016,
+    "instrucoes-sem-nop": 0.06782039289055192,
+    "cfg": 0.05518169582772544,
+}
 
 
 def mais_parecidas(tecnica: Tecnica, a: Binario, b: Binario) -> list[tuple[list[Funcao], float]]:

@@ -10,11 +10,14 @@ from typing import NoReturn
 from cerne.cfg import construir_grafo
 from cerne.elf import Binario, ErroElf, Funcao, carregar
 from cerne.instrucoes import desmontar
-from cerne.tecnicas import TECNICAS, mais_parecidas
+from cerne.tecnicas import LIMIARES, TECNICAS, mais_parecidas
 
 VERSAO_DO_JSON = 1
 USO_INCORRETO = 1
 ARQUIVO_INVALIDO = 2
+ORIGEM_DO_LIMIAR = (
+    "a maior nota entre programas diferentes em 11 projetos em C, compilados com gcc 14 e clang 19"
+)
 TECNICAS_POR_FUNCAO = ("instrucoes", "cfg")
 # Comparar todas as funções custa (funções de B) x (instruções das escolhidas de A), mais um
 # custo por par que equivale a cerca de 20 instruções. No pior caso medido, este teto dá
@@ -48,7 +51,8 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
         "comparar",
         help="nota de cada técnica para o par de arquivos",
         description="Nota de 0 a 1 de cada técnica. As escalas são diferentes: 0,5 em uma "
-        "técnica não equivale a 0,5 em outra. Um traço indica que a técnica não se aplica.",
+        "técnica não equivale a 0,5 em outra. Um traço indica que a técnica não se aplica. "
+        f"O limiar é {ORIGEM_DO_LIMIAR}. Fora desse corpus ele pode errar mais.",
     )
     funcoes = comandos.add_parser(
         "funcoes",
@@ -106,12 +110,23 @@ def _comparar(argumentos: argparse.Namespace, a: Binario, b: Binario) -> int:
     nomes = [argumentos.tecnica] if argumentos.tecnica else list(TECNICAS)
     notas = {nome: TECNICAS[nome].nota(a, b) for nome in nomes}
     if argumentos.json:
-        _imprimir_json(argumentos, {"notas": notas})
+        limiares = {nome: LIMIARES[nome] for nome in nomes}
+        _imprimir_json(argumentos, {"notas": notas, "limiares": limiares})
         return 0
-    print(f"{'tecnica':20} nota")
+    print(f"{'tecnica':20} {'nota':8} {'limiar':8} leitura")
     for nome, nota in notas.items():
-        print(f"{nome:20} {'-' if nota is None else _decimal(nota)}")
+        print(
+            f"{nome:20} {'-' if nota is None else _decimal(nota, 4):8} "
+            f"{_decimal(LIMIARES[nome], 4):8} {_leitura(nota, LIMIARES[nome])}"
+        )
+    print(f"\nLimiar: {ORIGEM_DO_LIMIAR}.")
     return 0
+
+
+def _leitura(nota: float | None, limiar: float) -> str:
+    if nota is None:
+        return "não se aplica"
+    return "acima do limiar" if nota > limiar else "não passa do limiar"
 
 
 def _funcoes(argumentos: argparse.Namespace, a: Binario, b: Binario) -> int:
@@ -162,5 +177,5 @@ def _imprimir_json(argumentos: argparse.Namespace, conteudo: dict[str, object]) 
     print(json.dumps({"versao": VERSAO_DO_JSON, "arquivos": arquivos, **conteudo}, indent=2))
 
 
-def _decimal(nota: float) -> str:
-    return f"{nota:.2f}".replace(".", ",")
+def _decimal(nota: float, casas: int = 2) -> str:
+    return f"{nota:.{casas}f}".replace(".", ",")

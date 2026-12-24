@@ -5,10 +5,11 @@ from pathlib import Path
 
 import pytest
 
+import medir
 from cerne import cli, tecnicas
 from cerne.cli import main
 from cerne.elf import Binario, Funcao, carregar
-from cerne.tecnicas import TECNICAS, mais_parecidas
+from cerne.tecnicas import LIMIARES, TECNICAS, mais_parecidas
 from conftest import Compilar, eh_frame_de, elf_forjado
 from verificar import simbolos_de_funcao
 
@@ -51,9 +52,10 @@ def test_comparar_lista_todas_as_tecnicas(
 ) -> None:
     assert main(["comparar", *par]) == 0
     linhas = capsys.readouterr().out.splitlines()
-    assert linhas[0].split() == ["tecnica", "nota"]
-    assert [linha.split()[0] for linha in linhas[1:]] == list(TECNICAS)
-    assert linhas[1].split() == ["sha256", "0,00"]
+    assert linhas[0].split() == ["tecnica", "nota", "limiar", "leitura"]
+    assert [linha.split()[0] for linha in linhas[1:-2]] == list(TECNICAS)
+    assert linhas[1].split(maxsplit=3) == ["sha256", "0,0000", "0,0000", "não passa do limiar"]
+    assert "11 projetos em C" in linhas[-1]
 
 
 def test_comparar_json_traz_as_mesmas_notas_da_biblioteca(
@@ -65,6 +67,31 @@ def test_comparar_json_traz_as_mesmas_notas_da_biblioteca(
     assert saida["versao"] == 1
     assert saida["arquivos"] == list(par)
     assert saida["notas"] == {nome: tecnica.nota(a, b) for nome, tecnica in TECNICAS.items()}
+    assert saida["limiares"] == LIMIARES
+
+
+def test_so_nota_maior_que_o_limiar_passa(
+    par: tuple[str, str], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for limiar, leitura in ((0.999, "acima do limiar"), (1.0, "não passa do limiar")):
+        monkeypatch.setitem(LIMIARES, "cfg", limiar)
+        assert main(["comparar", par[0], par[0], "--tecnica", "cfg"]) == 0
+        assert capsys.readouterr().out.splitlines()[1].endswith(leitura)
+
+
+def test_ajuda_diz_de_onde_vem_o_limiar(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["comparar", "--help"])
+    assert "11 projetos em C" in " ".join(capsys.readouterr().out.split())
+
+
+def test_parametros_e_limiares_sao_os_congelados(par: tuple[str, str]) -> None:
+    escolhas = medir.ler_limiares()
+    assert {nome: escolha.limiar for nome, escolha in escolhas.items()} == LIMIARES
+    a, b = (carregar(Path(caminho)) for caminho in par)
+    for nome, escolha in escolhas.items():
+        congelada = medir.CANDIDATAS[nome][escolha.parametro]
+        assert TECNICAS[nome].nota(a, b) == congelada.nota(a, b)
 
 
 def test_comparar_uma_tecnica(par: tuple[str, str], capsys: pytest.CaptureFixture[str]) -> None:
@@ -78,7 +105,7 @@ def test_binario_sem_eh_frame_gera_aviso_e_nota_nao_aplicavel(
     caminho = str(compilar("-O2", "-fno-asynchronous-unwind-tables"))
     assert main(["comparar", caminho, caminho, "--tecnica", "cfg"]) == 0
     saida = capsys.readouterr()
-    assert saida.out.splitlines()[1].split() == ["cfg", "-"]
+    assert re.fullmatch(r"cfg +- +0,\d{4} +não se aplica", saida.out.splitlines()[1])
     assert ".eh_frame" in saida.err
 
 
