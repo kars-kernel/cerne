@@ -1,4 +1,4 @@
-UV := uv run --all-extras
+UV := uv run --locked --all-extras
 IMAGEM := cerne-corpus
 EXPERIMENTO := $(CURDIR)/experimento
 CORPUS := $(EXPERIMENTO)/corpus
@@ -16,12 +16,13 @@ lint:
 imagem:
 	docker build --tag $(IMAGEM) $(EXPERIMENTO)
 
-# O contêiner compila código de terceiros: sem rede, sem privilégios e com os fontes
-# somente para leitura.
+# O contêiner compila código de terceiros: sem rede, sem privilégios, com os fontes somente
+# para leitura e com teto de memória e de processos.
 corpus: imagem
 	$(UV) python experimento/construir.py baixar
 	mkdir -p $(CORPUS)/binarios $(CORPUS)/gabarito
 	docker run --rm --network none --read-only --tmpfs /tmp --cpus 3 \
+		--memory 4g --memory-swap 4g --pids-limit 256 \
 		--cap-drop ALL --security-opt no-new-privileges --user $$(id -u):$$(id -g) \
 		--volume $(EXPERIMENTO):/experimento:ro \
 		--volume $(CORPUS)/binarios:/experimento/corpus/binarios \
