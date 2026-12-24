@@ -1,0 +1,29 @@
+# Gerado por `make ajuste`. Parâmetro 0 quer dizer que a técnica não tem nenhum.
+
+[sha256]
+parametro = 0
+limiar = 0.0
+
+[ssdeep]
+parametro = 0
+limiar = 0.0
+
+[tlsh]
+parametro = 0
+limiar = 0.6060606060606061
+
+[bytes]
+parametro = 4
+limiar = 0.07981803143093466
+
+[instrucoes]
+parametro = 5
+limiar = 0.0669404973357016
+
+[instrucoes-sem-nop]
+parametro = 5
+limiar = 0.06782039289055192
+
+[cfg]
+parametro = 2
+limiar = 0.05518169582772544
