@@ -6,7 +6,7 @@ from typing import NamedTuple
 import matplotlib as mpl
 import numpy as np
 from matplotlib.axes import Axes
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.colors import LinearSegmentedColormap, to_rgb
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
@@ -25,12 +25,25 @@ class Tema(NamedTuple):
     grade: str
     programa: str
     serie: str
-    escala: list[str]  # de zero ao máximo; zero fica perto do fundo
+    zero: str
+    escala: list[str]  # do menor ao maior; o menor fica perto do fundo
 
 
 TEMAS = [
-    Tema("claro", "#ffffff", "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#257de0", AZUIS),
-    Tema("escuro", "#191919", "#efefef", "#9c9c9c", "#303030", "#575757", "#338ced", AZUIS[::-1]),
+    Tema(
+        "claro", "#ffffff", "#191919", "#666666", "#e7e7e7", "#c2c2c2", "#257de0", "#efefef", AZUIS
+    ),
+    Tema(
+        "escuro",
+        "#191919",
+        "#efefef",
+        "#9c9c9c",
+        "#303030",
+        "#575757",
+        "#338ced",
+        "#2b2b2b",
+        AZUIS[::-1],
+    ),
 ]
 
 Contagem = tuple[int, int]  # acertos e total
@@ -68,7 +81,8 @@ def _painel_do_mapa(
     escala = LinearSegmentedColormap.from_list("azuis", tema.escala)
     for altura, linha in zip(alturas, celulas, strict=True):
         for coluna, (acertos, total) in enumerate(linha):
-            cor = escala(acertos / total)
+            # Zero sai da escala: um azul claro o confundiria com poucos acertos.
+            cor = to_rgb(tema.zero) if acertos == 0 else escala(acertos / total)
             eixo.barh(altura, 1, 1, coluna, color=cor, edgecolor=tema.fundo, linewidth=2)
             tinta = "#191919" if _luminancia(cor) > 0.2 else "#ffffff"
             eixo.text(
