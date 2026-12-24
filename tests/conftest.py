@@ -49,6 +49,17 @@ def elf_forjado(texto: bytes, eh_frame: bytes, *, endereco: int = 0x1000, extras
     return cabecalho + texto + eh_frame + nomes + tabela
 
 
+def eh_frame_de(tamanhos: list[int]) -> bytes:
+    """Funções seguidas a partir de 0x1000, com ponteiros absolutos de 64 bits."""
+    cie = bytes(4) + b"\x01zR\0\x01\x78\x10\x01\x04"
+    dados = struct.pack("<I", len(cie)) + cie
+    endereco = 0x1000
+    for tamanho in tamanhos:
+        dados += struct.pack("<IIQQB", 21, len(dados) + 4, endereco, tamanho, 0)
+        endereco += tamanho
+    return dados
+
+
 def compilar_em(
     pasta: Path,
     *opcoes: str,

@@ -9,14 +9,18 @@ from typing import NoReturn
 
 from cerne.cfg import construir_grafo
 from cerne.elf import Binario, ErroElf, Funcao, carregar
+from cerne.instrucoes import desmontar
 from cerne.tecnicas import TECNICAS, mais_parecidas
 
 VERSAO_DO_JSON = 1
 USO_INCORRETO = 1
 ARQUIVO_INVALIDO = 2
 TECNICAS_POR_FUNCAO = ("instrucoes", "cfg")
-# O custo é quadrático: dois arquivos forjados com funções minúsculas levariam horas.
-PARES_MAXIMOS = 50_000_000
+# Comparar todas as funções custa (funções de B) x (instruções das escolhidas de A), mais um
+# custo por par que equivale a cerca de 20 instruções. No pior caso medido, este teto dá
+# poucos minutos; sem ele, dois arquivos forjados levariam horas.
+TRABALHO_MAXIMO = 2_000_000_000
+CUSTO_FIXO_DO_PAR = 20
 
 Pares = dict[str, list[tuple[list[Funcao], float]]]
 
@@ -115,8 +119,9 @@ def _funcoes(argumentos: argparse.Namespace, a: Binario, b: Binario) -> int:
         return ARQUIVO_INVALIDO
     blocos = {funcao: len(construir_grafo(a, funcao).blocos) for funcao in a.funcoes}
     escolhidas = tuple(f for f in a.funcoes if blocos[f] >= argumentos.min_blocos)
-    if len(escolhidas) * len(b.funcoes) > PARES_MAXIMOS:
-        raise ErroElf("pares de funções demais; aumente --min-blocos")
+    trabalho = len(b.funcoes) * sum(CUSTO_FIXO_DO_PAR + len(desmontar(a, f)) for f in escolhidas)
+    if trabalho > TRABALHO_MAXIMO:
+        raise ErroElf("funções demais para comparar; aumente --min-blocos")
     pares: Pares = {
         nome: mais_parecidas(TECNICAS[nome], replace(a, funcoes=escolhidas), b)
         for nome in TECNICAS_POR_FUNCAO

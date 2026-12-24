@@ -9,7 +9,7 @@ from cerne import cli, tecnicas
 from cerne.cli import main
 from cerne.elf import Binario, Funcao, carregar
 from cerne.tecnicas import TECNICAS, mais_parecidas
-from conftest import Compilar
+from conftest import Compilar, eh_frame_de, elf_forjado
 from verificar import simbolos_de_funcao
 
 FONTE_COM_LACOS = """
@@ -124,12 +124,26 @@ def test_funcoes_sem_eh_frame_e_erro(
     assert ".eh_frame" in capsys.readouterr().err
 
 
-def test_funcoes_recusa_quantidade_de_pares_sem_fim(
-    par: tuple[str, str], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("sobra", [0, 1])
+def test_funcoes_limita_o_trabalho_pelas_instrucoes(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    sobra: int,
 ) -> None:
-    monkeypatch.setattr(cli, "PARES_MAXIMOS", 15)
-    assert main(["funcoes", *par, "--min-blocos", "1"]) == 2
-    assert "--min-blocos" in capsys.readouterr().err
+    # A: uma função de 30 instruções e uma de 1, que o --min-blocos descarta. B: três de 1.
+    # test eax, eax; je +0; 27 push rax; ret  são dois blocos.
+    longa = b"\x85\xc0\x74\x00" + b"\x50" * 27 + b"\xc3"
+    a, b = tmp_path / "a.so", tmp_path / "b.so"
+    a.write_bytes(elf_forjado(longa + b"\xc3", eh_frame_de([len(longa), 1])))
+    b.write_bytes(elf_forjado(b"\xc3" * 3, eh_frame_de([1, 1, 1])))
+    trabalho = 3 * (30 + cli.CUSTO_FIXO_DO_PAR)
+    monkeypatch.setattr(cli, "TRABALHO_MAXIMO", trabalho - sobra)
+
+    codigo = main(["funcoes", str(a), str(b), "--min-blocos", "2"])
+
+    assert codigo == (2 if sobra else 0)
+    assert ("--min-blocos" in capsys.readouterr().err) == bool(sobra)
 
 
 def test_mais_parecidas_informa_empate_e_ausencia() -> None:
