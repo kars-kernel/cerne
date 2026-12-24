@@ -17,6 +17,14 @@ familia = "base"
 compilador = "gcc"
 opcoes = ["-O2", "-ffunction-sections", "-fuse-ld=lld"]
 
+# O -fpatchable-function-entry desliga também o -fipa-ra, que muda o uso de registradores.
+# Com esta base, a única diferença das variantes nops-* são os NOPs.
+[[variante]]
+nome = "gcc-O2-sem-ipa-ra"
+familia = "base"
+compilador = "gcc"
+opcoes = ["-O2", "-fno-ipa-ra"]
+
 [[variante]]
 nome = "gcc-O2-repetida"
 familia = "controle"
@@ -90,42 +98,42 @@ opcoes = ["-Os"]
 [[variante]]
 nome = "nops-1"
 familia = "preenchimento"
-base = "gcc-O2"
+base = "gcc-O2-sem-ipa-ra"
 compilador = "gcc"
 opcoes = ["-O2", "-fpatchable-function-entry=1,0"]
 
 [[variante]]
 nome = "nops-2"
 familia = "preenchimento"
-base = "gcc-O2"
+base = "gcc-O2-sem-ipa-ra"
 compilador = "gcc"
 opcoes = ["-O2", "-fpatchable-function-entry=2,0"]
 
 [[variante]]
 nome = "nops-4"
 familia = "preenchimento"
-base = "gcc-O2"
+base = "gcc-O2-sem-ipa-ra"
 compilador = "gcc"
 opcoes = ["-O2", "-fpatchable-function-entry=4,0"]
 
 [[variante]]
 nome = "nops-8"
 familia = "preenchimento"
-base = "gcc-O2"
+base = "gcc-O2-sem-ipa-ra"
 compilador = "gcc"
 opcoes = ["-O2", "-fpatchable-function-entry=8,0"]
 
 [[variante]]
 nome = "nops-16"
 familia = "preenchimento"
-base = "gcc-O2"
+base = "gcc-O2-sem-ipa-ra"
 compilador = "gcc"
 opcoes = ["-O2", "-fpatchable-function-entry=16,0"]
 
 [[variante]]
 nome = "nops-32"
 familia = "preenchimento"
-base = "gcc-O2"
+base = "gcc-O2-sem-ipa-ra"
 compilador = "gcc"
 opcoes = ["-O2", "-fpatchable-function-entry=32,0"]
 
