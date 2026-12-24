@@ -152,6 +152,38 @@ def test_arquivo_invalido_sai_com_2(
     assert saida.err.startswith("cerne: ") and str(ruim) in saida.err
 
 
+@pytest.mark.parametrize("onde", ["carregar", "_comparar"])
+def test_falta_de_memoria_sai_com_2_e_mensagem_propria(
+    par: tuple[str, str],
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    onde: str,
+) -> None:
+    def sem_memoria(*_: object) -> None:
+        raise MemoryError
+
+    monkeypatch.setattr(cli, onde, sem_memoria)
+    assert main(["comparar", *par]) == 2
+    saida = capsys.readouterr()
+    assert saida.out == ""
+    assert "memória" in saida.err
+
+
+@pytest.mark.parametrize("comando", ["comparar", "funcoes"])
+def test_caminho_nao_leva_sequencia_de_controle_ao_terminal(
+    par: tuple[str, str], tmp_path: Path, capsys: pytest.CaptureFixture[str], comando: str
+) -> None:
+    ruim = tmp_path / "mal\x1b[31m\n\u202e\udcffção"
+    ruim.touch()
+    assert main([comando, par[0], str(ruim)]) == 2
+    erro = capsys.readouterr().err
+    assert r"mal\x1b[31m\n\u202e\udcffção" in erro
+    assert erro.count("\n") == 1
+    with pytest.raises(SystemExit):
+        main([comando, *par, "sobra\x1b[31m"])
+    assert "\x1b" not in capsys.readouterr().err
+
+
 @pytest.mark.parametrize(
     "argumentos",
     [[], ["comparar"], ["comparar", "a"], ["comparar", "a", "b", "--tecnica", "x"], ["outro"]],

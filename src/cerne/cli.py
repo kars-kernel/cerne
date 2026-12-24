@@ -25,7 +25,14 @@ class _Analisador(argparse.ArgumentParser):
     def error(self, message: str) -> NoReturn:
         self.print_usage(sys.stderr)
         # O padrão do argparse é 2, que aqui significa arquivo inválido.
-        self.exit(USO_INCORRETO, f"{self.prog}: {message}\n")
+        self.exit(USO_INCORRETO, f"{self.prog}: {_imprimivel(message)}\n")
+
+
+def _imprimivel(texto: str) -> str:
+    """Um nome de arquivo pode conter sequências que mudam o terminal."""
+    return "".join(
+        c if c.isprintable() else c.encode("unicode_escape").decode("ascii") for c in texto
+    )
 
 
 def _argumentos(argv: list[str] | None) -> argparse.Namespace:
@@ -62,26 +69,31 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     argumentos = _argumentos(argv)
-    binarios = []
-    for caminho in (argumentos.a, argumentos.b):
-        try:
-            binarios.append(carregar(caminho))
-        except ErroElf as erro:
-            print(f"cerne: {caminho}: {erro}", file=sys.stderr)
-            return ARQUIVO_INVALIDO
-        if not binarios[-1].funcoes:
-            print(
-                f"cerne: aviso: {caminho}: sem funções no .eh_frame; "
-                "as técnicas de instruções e de CFG não se aplicam",
-                file=sys.stderr,
-            )
     try:
+        a, b = (_carregar(caminho) for caminho in (argumentos.a, argumentos.b))
         if argumentos.comando == "comparar":
-            return _comparar(argumentos, *binarios)
-        return _funcoes(argumentos, *binarios)
+            return _comparar(argumentos, a, b)
+        return _funcoes(argumentos, a, b)
     except ErroElf as erro:
         print(f"cerne: {erro}", file=sys.stderr)
-        return ARQUIVO_INVALIDO
+    except MemoryError:
+        print("cerne: memória insuficiente para analisar estes arquivos", file=sys.stderr)
+    return ARQUIVO_INVALIDO
+
+
+def _carregar(caminho: Path) -> Binario:
+    nome = _imprimivel(str(caminho))
+    try:
+        binario = carregar(caminho)
+    except ErroElf as erro:
+        raise ErroElf(f"{nome}: {erro}") from erro
+    if not binario.funcoes:
+        print(
+            f"cerne: aviso: {nome}: sem funções no .eh_frame; "
+            "as técnicas de instruções e de CFG não se aplicam",
+            file=sys.stderr,
+        )
+    return binario
 
 
 def _comparar(argumentos: argparse.Namespace, a: Binario, b: Binario) -> int:
