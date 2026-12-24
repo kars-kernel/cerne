@@ -52,7 +52,7 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
         help="nota de cada técnica para o par de arquivos",
         description="Nota de 0 a 1 de cada técnica. As escalas são diferentes: 0,5 em uma "
         "técnica não equivale a 0,5 em outra. Um traço indica que a técnica não se aplica. "
-        f"O limiar é {ORIGEM_DO_LIMIAR}. Fora desse corpus ele pode errar mais.",
+        f"O limiar é {ORIGEM_DO_LIMIAR}. Ele não foi medido fora desse corpus.",
     )
     funcoes = comandos.add_parser(
         "funcoes",
