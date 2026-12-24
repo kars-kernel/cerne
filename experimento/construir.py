@@ -46,6 +46,22 @@ class Variante:
     base: str | None = None
 
 
+Recorte = tuple[list[Projeto], list[Variante]]
+
+
+def ler_recorte(analisador: argparse.ArgumentParser) -> tuple[argparse.Namespace, Recorte]:
+    """Projetos e variantes pedidos na linha de comando; sem pedido, o corpus inteiro."""
+    projetos = {projeto.nome: projeto for projeto in ler_projetos()}
+    variantes = {variante.nome: variante for variante in ler_variantes()[1]}
+    analisador.add_argument("--projetos", nargs="+", choices=projetos, default=list(projetos))
+    analisador.add_argument("--variantes", nargs="+", choices=variantes, default=list(variantes))
+    argumentos = analisador.parse_args()
+    return argumentos, (
+        [projetos[nome] for nome in argumentos.projetos],
+        [variantes[nome] for nome in argumentos.variantes],
+    )
+
+
 def ler_projetos() -> list[Projeto]:
     dados = tomllib.loads((EXPERIMENTO / "corpus.toml").read_text())
     return [Projeto(**tabela) for tabela in dados["projeto"]]
@@ -144,11 +160,10 @@ def _executar(tarefas: Iterable[Callable[[], None]]) -> int:
 def main() -> int:
     analisador = argparse.ArgumentParser(description=__doc__)
     analisador.add_argument("etapa", choices=["baixar", "compilar"])
-    etapa = analisador.parse_args().etapa
-    projetos = ler_projetos()
-    if etapa == "baixar":
+    argumentos, (projetos, variantes) = ler_recorte(analisador)
+    if argumentos.etapa == "baixar":
         return _executar(lambda p=p: baixar(p, CORPUS / "fontes") for p in projetos)
-    comuns, variantes = ler_variantes()
+    comuns, _ = ler_variantes()
     return _executar(
         lambda p=p, v=v: compilar(p, v, comuns, CORPUS) for p in projetos for v in variantes
     )

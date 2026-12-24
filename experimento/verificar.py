@@ -5,6 +5,7 @@ um programa for pequeno demais, se a recompilação idêntica mudar o .text ou s
 tiver o efeito esperado.
 """
 
+import argparse
 import re
 import sys
 from collections import defaultdict
@@ -16,7 +17,7 @@ from elftools.elf.sections import SymbolTableSection
 from cerne.cfg import construir_grafo
 from cerne.elf import Binario, ErroElf, Funcao, carregar
 from cerne.instrucoes import desmontar, e_nop, token
-from construir import CORPUS, Variante, ler_projetos, ler_variantes
+from construir import CORPUS, Variante, ler_recorte
 
 VARIANTE_PRINCIPAL = "gcc-O2"
 VARIANTE_DE_CONTROLE = "gcc-O2-repetida"
@@ -102,12 +103,18 @@ def so_acrescenta_nops(
     ) and sem_nops(variante) == sem_nops(base)
 
 
+def bases_ausentes(variantes: list[Variante]) -> list[str]:
+    """Variantes sem as quais as escolhidas não podem ser conferidas."""
+    precisas = {VARIANTE_PRINCIPAL, VARIANTE_DE_CONTROLE, *(v.base for v in variantes if v.base)}
+    return sorted(precisas - {variante.nome for variante in variantes})
+
+
 def efeitos_ausentes(projeto: str, binarios: Corpus, variantes: list[Variante]) -> list[str]:
     """Variantes cuja opção não fez no binário o que o experimento supõe."""
     erros = []
-    if usa_r12(binarios[projeto, "sem-r12"]):
-        erros.append(f"{projeto}/sem-r12: ainda usa r12")
     for variante in variantes:
+        if variante.nome == "sem-r12" and usa_r12(binarios[projeto, variante.nome]):
+            erros.append(f"{projeto}/sem-r12: ainda usa r12")
         if variante.nome.startswith("nops-"):
             assert variante.base is not None
             nomes = simbolos_de_funcao(CORPUS / "gabarito" / projeto / f"{variante.nome}.so")
@@ -153,8 +160,11 @@ def imprimir_codigo_comum(principais: dict[str, Binario]) -> None:
 
 
 def main() -> int:
-    projetos = [projeto.nome for projeto in ler_projetos()]
-    variantes = ler_variantes()[1]
+    _, (recorte, variantes) = ler_recorte(argparse.ArgumentParser(description=__doc__))
+    projetos = [projeto.nome for projeto in recorte]
+    if faltam := bases_ausentes(variantes):
+        print(f"ERRO o recorte precisa também de: {' '.join(faltam)}", file=sys.stderr)
+        return 1
     binarios, erros = ler_binarios(projetos, [variante.nome for variante in variantes])
     if erros:
         print("\n".join(f"ERRO {erro}" for erro in erros), file=sys.stderr)
@@ -176,8 +186,8 @@ def main() -> int:
     if ausentes:
         print("\n".join(f"ERRO {erro}" for erro in ausentes), file=sys.stderr)
         return 1
-    print("\nEfeito conferido em todos os projetos: sem-r12 não usa r12, nops-* só acrescentam")
-    print("os NOPs pedidos e as cinco sementes dão ordens diferentes")
+    conferidas = [v.nome for v in variantes if v.nome.startswith(("sem-r12", "nops-", "ordem-"))]
+    print(f"\nEfeito conferido em: {' '.join(conferidas) or 'nenhuma variante do recorte'}")
 
     principais = {projeto: binarios[projeto, VARIANTE_PRINCIPAL] for projeto in projetos}
     print(f"\n.text em {VARIANTE_PRINCIPAL}, em bytes:")

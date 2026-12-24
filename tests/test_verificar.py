@@ -5,6 +5,7 @@ import pytest
 import verificar
 from cerne.elf import Binario, Funcao, carregar
 from conftest import Compilar
+from construir import Variante
 
 RET = b"\xc3"
 NOP = b"\x90"
@@ -49,6 +50,24 @@ def test_mutacao_nula_compara_com_a_base_da_variante() -> None:
     }
     bases = {"gcc-O3": "gcc-O2", "ordem-1": "gcc-O2-lld"}
     assert verificar.mutacoes_nulas(textos, bases) == {"gcc-O3": ["a"], "ordem-1": ["b"]}
+
+
+def test_recorte_precisa_da_base_e_do_controle() -> None:
+    nops = Variante("nops-4", "preenchimento", "gcc", [], "gcc-O2-sem-ipa-ra")
+    principal = Variante("gcc-O2", "base", "gcc", [])
+    assert verificar.bases_ausentes([nops, principal]) == ["gcc-O2-repetida", "gcc-O2-sem-ipa-ra"]
+
+
+def test_efeito_ausente_e_apontado_so_nas_variantes_do_recorte() -> None:
+    com_r12 = binario(bytes.fromhex("41 54") + RET)
+    r12 = Variante("sem-r12", "registradores", "gcc", [], "gcc-O2")
+    ordens = [Variante(f"ordem-{i}", "ordem", "gcc", [], "gcc-O2-lld") for i in (1, 2)]
+    binarios = {("a", v.nome): com_r12 for v in (r12, *ordens)}
+    assert verificar.efeitos_ausentes("a", binarios, []) == []
+    assert verificar.efeitos_ausentes("a", binarios, [r12]) == ["a/sem-r12: ainda usa r12"]
+    assert verificar.efeitos_ausentes("a", binarios, ordens) == [
+        "a: duas sementes deram a mesma ordem"
+    ]
 
 
 def test_simbolos_dao_nome_as_funcoes_do_eh_frame(compilar: Compilar) -> None:
