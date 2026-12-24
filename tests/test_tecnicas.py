@@ -94,3 +94,11 @@ def test_cfg_e_a_soma_dos_rotulos_de_todas_as_funcoes() -> None:
     uma = Binario(b"\x50\xc3", 0, (Funcao(0, 2),))
     duas = Binario(b"\x50\xc3" * 2, 0, (Funcao(0, 2), Funcao(2, 2)))
     assert TECNICAS["cfg"].nota(uma, duas) == 0.5
+
+
+def test_so_a_variante_sem_nop_ignora_preenchimento() -> None:
+    # push rax; push rbx; push rcx; push rdx; ret  contra  o mesmo com dois NOPs no meio.
+    limpo, com_nops = b"\x50\x53\x51\x52\xc3", b"\x50\x53\x90\x66\x90\x51\x52\xc3"
+    a, b = (Binario(codigo, 0, (Funcao(0, len(codigo)),)) for codigo in (limpo, com_nops))
+    assert TECNICAS["instrucoes-sem-nop"].nota(a, b) == 1.0
+    assert TECNICAS["instrucoes"].nota(a, b) == 0.0
