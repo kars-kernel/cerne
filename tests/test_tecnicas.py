@@ -1,10 +1,11 @@
 import random
+from collections import Counter
 from itertools import combinations_with_replacement
 
 import pytest
 
 from cerne.elf import Binario, carregar
-from cerne.tecnicas import TECNICAS, ngramas_de_bytes
+from cerne.tecnicas import TECNICAS, jaccard_ponderado, ngramas_de_bytes
 from conftest import compilar_em
 
 
@@ -75,3 +76,14 @@ def test_jaccard_de_ngramas_de_bytes_calculado_a_mao() -> None:
 
 def test_texto_menor_que_o_ngrama_nao_e_aplicavel() -> None:
     assert ngramas_de_bytes(4).nota(so_texto(b"abc"), so_texto(b"abc")) is None
+
+
+def test_tecnicas_de_instrucao_nao_se_aplicam_sem_funcoes() -> None:
+    sem_funcoes = so_texto(b"\x50\x53\x51\x52\xc3" * 100)
+    assert TECNICAS["bytes"].nota(sem_funcoes, sem_funcoes) == 1.0
+    assert TECNICAS["instrucoes"].nota(sem_funcoes, sem_funcoes) is None
+
+
+def test_jaccard_ponderado_conta_repeticoes() -> None:
+    # Mínimos sobre máximos: (1 + 0) / (3 + 1).
+    assert jaccard_ponderado(Counter(a=3), Counter(a=1, b=1)) == 0.25

@@ -1,6 +1,7 @@
 """Técnicas de similaridade. Todas recebem o mesmo Binario e dão nota de 0 a 1."""
 
 import hashlib
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -9,6 +10,7 @@ import ppdeep
 
 from cerne import ssdeep
 from cerne.elf import Binario
+from cerne.instrucoes import ngramas
 
 try:
     import tlsh
@@ -64,10 +66,23 @@ def ngramas_de_bytes(n: int) -> Tecnica:
     return Tecnica(extrair, _jaccard)
 
 
+def jaccard_ponderado(a: Counter[Any], b: Counter[Any]) -> float:
+    """Jaccard de multiconjuntos: soma dos mínimos sobre soma dos máximos."""
+    return (a & b).total() / (a | b).total()
+
+
+def ngramas_de_instrucoes(n: int, *, com_nop: bool) -> Tecnica:
+    return Tecnica(lambda binario: ngramas(binario, n, com_nop=com_nop) or None, jaccard_ponderado)
+
+
 TECNICAS = {
     "sha256": Tecnica(_sha256, lambda a, b: float(a == b)),
     "ssdeep": Tecnica(_ssdeep, lambda a, b: ssdeep.comparar(a, b) / 100),
     "bytes": ngramas_de_bytes(4),
+    "instrucoes": ngramas_de_instrucoes(4, com_nop=True),
+    # Descartar NOP deixa a técnica imune à mutação de NOP por construção; por isso esta
+    # variante é medida à parte, e não no lugar da anterior.
+    "instrucoes-sem-nop": ngramas_de_instrucoes(4, com_nop=False),
 }
 if tlsh is not None:
     TECNICAS["tlsh"] = Tecnica(_tlsh, _nota_tlsh)
