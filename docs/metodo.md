@@ -247,3 +247,11 @@ Limiares, notas e contagens continuam os mesmos. Mudou o seguinte:
 - **O controle dos rótulos embaralhados foi removido.** Ele sorteava os nomes sem olhar para a escolha da
   análise, e por isso dava cerca de 1/12 com qualquer regra, até com uma que escolhesse a menor nota. Um
   controle que não consegue falhar não controla nada. Fica valendo o outro, o da recompilação idêntica.
+- **Contas exploratórias.** `make exploratorio` refaz as contagens com um limiar por variante e sem cada
+  projeto do ajuste, e calcula a diferença pareada de H5. A regra de H5 continua a registrada antes.
+- **Escopo de `ssdeep` e `tlsh`.** Os textos passaram a dizer que os dois receberam só o `.text`, e que o
+  uso comum, com o arquivo inteiro, não foi medido.
+
+A etiqueta `limiares-congelados` precisa ir junto com o repositório publicado, porque `make experimento`
+recusa medir sem ela. Um `git push` comum não envia etiquetas: use `git push origin limiares-congelados`.
+Ela aponta para um commit anterior ao teste e não deve ser recriada.

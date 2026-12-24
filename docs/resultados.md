@@ -14,6 +14,8 @@ Medidos em 24/12/2026 nos 12 projetos de teste, com parâmetros e limiares conge
 - **[a–b]:** intervalo de 95% por reamostragem dos 12 programas. Largura zero, como em 12 [12–12], não é
   certeza: 12 em 12 ainda são compatíveis com uma taxa real de 78%.
 - As notas de técnicas diferentes não são comparáveis entre si.
+- `ssdeep` e `tlsh` receberam só a seção `.text`, como todas as outras. No uso comum eles recebem o
+  arquivo inteiro, com dados, textos e cabeçalhos, e isso não foi medido aqui.
 
 ## Total
 
@@ -95,8 +97,9 @@ positivos são mutação nula; nele, toda técnica deu nota 1 e só `bytes` teve
   `instrucoes`.
 - **H4.** Vale para o limiar, não para a ordem. Em `gcc-O0`, o primeiro lugar foi 11 de 12 em `bytes`, 10
   em `cfg`, 6 em `instrucoes-sem-nop`, 5 em `instrucoes` e 4 em `tlsh`. Só pelo tamanho, 3.
-- **H5.** Os intervalos se sobrepõem, 167 a 192 e 171 a 181. O resultado nega que o `cfg` confunda mais;
-  não mostra que ele confunda menos.
+- **H5.** A diferença, contada programa a programa, é de +7 para o `cfg`, com intervalo de -10 a 19, que
+  inclui o zero. O resultado nega a previsão, mas não mostra que o `cfg` confunda menos. A vantagem vem só
+  de -O0: +5 em `gcc-O0` e +7 em `clang-O0`. Nas outras 14 variantes a soma é -5.
 
 ## Dose de NOP
 
@@ -116,9 +119,11 @@ positivos são mutação nula; nele, toda técnica deu nota 1 e só `bytes` teve
 
 - **O ssdeep quase não reconheceu nada:** 5 de 192, sendo 3 no menor programa (utf8proc). Como o número é
   baixo, os 736 hashes e as 540.960 comparações entre eles foram conferidos com o ssdeep 2.14.1: nenhuma
-  diferença.
+  diferença. Isso vale para o `.text` sozinho e não diz que o ssdeep não sirva para triagem de arquivos
+  inteiros.
 - **Limiar e ordem contam histórias diferentes.** Contra o clang com -O1, -O2, -O3 e -Os, `instrucoes`
-  reconheceu 0, 0, 0 e 1 programa, mas pôs o certo em primeiro lugar nos 12, nas quatro variantes.
+  reconheceu 0, 0, 0 e 1 programa, mas pôs o certo em primeiro lugar nos 12, nas quatro variantes. Boa
+  parte disso é o limiar único; a conta está na seção seguinte.
 - **O tamanho sozinho acerta 137 de 192 primeiros lugares,** e 12 de 12 nas cinco variantes de ordem. Com
   12 candidatas de 6 KB a 801 KB, o primeiro lugar é uma prova fácil.
 - **`bytes` depende do tamanho.** Todos os seus falsos positivos envolvem só os seis maiores programas do
@@ -129,10 +134,50 @@ positivos são mutação nula; nele, toda técnica deu nota 1 e só `bytes` teve
 - **32 NOPs prejudicam `bytes` menos que 8.** Uma explicação possível é que 16 e 32 são múltiplos do
   alinhamento de 16 bytes das funções. Não foi testada.
 
+## Quanto depende do limiar (exploratório)
+
+Contas feitas **depois de ver os resultados**, por `make exploratorio`. Servem para entender os números
+acima, não para trocá-los: o limiar congelado continua sendo o da medida. Cada célula traz reconhecidos, de
+192, e falsos positivos, de 2.112.
+
+**Um limiar por variante.** O limiar único é a maior nota negativa entre todas as variantes, e em
+`instrucoes` ela vem de um par compilado com gcc dos dois lados: 0,067. Contra o clang com -O1, -O2, -O3 e
+-Os, os negativos do ajuste só chegam a 0,034. A tabela compara o limiar único com um limiar tirado, para
+cada variante, só dos pares de ajuste dela.
+
+| Técnica | Limiar único | Limiar por variante |
+|---|---|---|
+| `tlsh` | 59 / 0 | 112 / 26 |
+| `bytes` | 144 / 40 | 175 / 225 |
+| `instrucoes` | 119 / 0 | 153 / 15 |
+| `instrucoes-sem-nop` | 126 / 0 | 152 / 15 |
+| `cfg` | 134 / 1 | 161 / 7 |
+
+Contra o clang nessas quatro variantes, `instrucoes` passa de 0, 0, 0 e 1 para 7 em cada uma, sem falso
+positivo. O outro lado: em `gcc-O0` e em `clang-O0` ela passa a reconhecer 3 programas e a errar 7 pares em
+cada, e os falsos positivos de `bytes` vão de 40 a 225. O limiar por variante também supõe saber com que
+compilador e opções o arquivo foi feito, o que em geral não se sabe.
+
+**Sem um projeto do ajuste.** O limiar é uma única nota máxima, então um par de programas parecidos pode
+decidi-lo. A tabela refaz o limiar único sem cada um destes projetos. Tirar qualquer um dos outros sete não
+muda nenhum número, e o `ssdeep` não muda com nenhum.
+
+| Técnica | Os 11 | Sem cJSON | Sem parson | Sem tinyexpr | Sem sds |
+|---|---|---|---|---|---|
+| `tlsh` | 59 / 0 | 89 / 17 | 89 / 17 | 59 / 0 | 59 / 0 |
+| `bytes` | 144 / 40 | 152 / 167 | 152 / 167 | 144 / 40 | 144 / 40 |
+| `instrucoes` | 119 / 0 | 136 / 5 | 138 / 13 | 119 / 0 | 119 / 0 |
+| `instrucoes-sem-nop` | 126 / 0 | 137 / 6 | 141 / 13 | 126 / 0 | 126 / 0 |
+| `cfg` | 134 / 1 | 134 / 1 | 134 / 1 | 136 / 1 | 136 / 1 |
+
+O zero de falsos positivos de `tlsh` e das duas `instrucoes` depende, portanto, de o ajuste ter cJSON e
+parson, dois leitores de JSON. Não é uma propriedade das técnicas. O `cfg` quase não muda.
+
 ## Limites
 
-- São 12 programas de teste em C, de um só tipo de arquivo, e um limiar tirado de 11. Outra divisão dos
-  projetos pode dar outro limiar, e o intervalo não inclui essa incerteza.
+- São 12 programas de teste em C, de um só tipo de arquivo, e um limiar tirado de 11. O intervalo não inclui
+  a incerteza do limiar, que a seção anterior mostra ser grande.
+- `ssdeep` e `tlsh` foram medidos só no `.text`, não no arquivo inteiro.
 - Os resultados não valem para malware metamórfico. As transformações são opções de compilador.
 - O corpus não tem duas versões do mesmo programa nem programas que compartilhem uma biblioteca, que são
   casos comuns fora daqui.
